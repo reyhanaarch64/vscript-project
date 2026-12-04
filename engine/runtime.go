@@ -2,33 +2,78 @@ package engine
 
 import (
 	"bytes"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/jpeg"
-	"image/png"
-	"io"
 	"math"
 	"net/http"
-	urlpkg "net/url"
 	"os"
 	"path/filepath"
 	"reflect"
-	"strconv"
 	"strings"
 	"time"
 )
 
-type Renderer struct {
-	W, H       int
-	FPS        int
-	Duration   float64
-	imageCache map[string]image.Image
+type ModuleSource struct {
+	ID     string
+	Path   string
+	Source string
+}
+
+// ModuleResolver resolves an import relative to its importer.
+// ID must be stable and unique for the resolved module; Path is used for nested imports.
+type ModuleResolver interface {
+	Resolve(importerPath, specifier string) (ModuleSource, error)
+}
+
+type FileModuleResolver struct{}
+
+func (FileModuleResolver) Resolve(importerPath, specifier string) (ModuleSource, error) {
+	if specifier == "" || (!filepath.IsAbs(specifier) &&
+		!strings.HasPrefix(specifier, "./") && !strings.HasPrefix(specifier, "../")) {
+		return ModuleSource{}, fmt.Errorf("hanya path module relatif atau absolut yang didukung: %q", specifier)
+	}
+	baseDir := "."
+	if importerPath != "" {
+		baseDir = filepath.Dir(importerPath)
+	}
+	path := specifier
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(baseDir, path)
+	}
+	if filepath.Ext(path) == "" {
+		path += ".gts"
+	}
+	if filepath.Ext(path) != ".gts" {
+		return ModuleSource{}, fmt.Errorf("module harus menggunakan ekstensi .gts: %q", specifier)
+	}
+	path, err := filepath.Abs(filepath.Clean(path))
+	if err != nil {
+		return ModuleSource{}, fmt.Errorf("gagal menyelesaikan path module %q: %w", specifier, err)
+	}
+	canonicalPath, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return ModuleSource{}, fmt.Errorf("gagal menyelesaikan module %q: %w", specifier, err)
+	}
+	source, err := os.ReadFile(canonicalPath)
+	if err != nil {
+		return ModuleSource{}, fmt.Errorf("gagal membaca module %q: %w", specifier, err)
+	}
+	return ModuleSource{ID: canonicalPath, Path: canonicalPath, Source: string(source)}, nil
+}
+
+type moduleRuntime struct {
+	resolver ModuleResolver
+	cache    map[string]map[string]interface{}
+	loading  map[string]bool
+	stack    []string
 }
 
 func Run(source, filename string) (err error) {
+	return RunWithResolver(source, filename, FileModuleResolver{})
+}
+
+// RunWithResolver executes source using the supplied module resolution strategy.
+func RunWithResolver(source, filename string, resolver ModuleResolver) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			switch x := r.(type) {
@@ -43,202 +88,139 @@ func Run(source, filename string) (err error) {
 			}
 		}
 	}()
-	lx := NewLexer(source)
-	tokens, err := lx.Lex()
+	if resolver == nil {
+		return fmt.Errorf("%s: module resolver tidak boleh nil", filename)
+	}
+	program, err := parseProgram(source, filename)
 	if err != nil {
 		return err
 	}
-	p := NewParser(tokens)
-	program, err := p.Parse()
-	if err != nil {
-		return err
-	}
-	return execute(program, filename)
-}
-
-func execute(program *Program, filename string) error {
 	env := NewEnv(nil)
 	registerBuiltins(env)
 	env.Define("__file", filename)
+	runtime := &moduleRuntime{
+		resolver: resolver,
+		cache:    map[string]map[string]interface{}{},
+		loading:  map[string]bool{},
+	}
+	_, err = runtime.executeProgram(program, filename, env)
+	return err
+}
+
+func parseProgram(source, filename string) (*Program, error) {
+	tokens, err := NewLexer(source).Lex()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	program, err := NewParser(tokens).Parse()
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", filename, err)
+	}
+	return program, nil
+}
+
+func (r *moduleRuntime) executeProgram(program *Program, filename string, env *Env) (map[string]interface{}, error) {
+	exports := map[string]interface{}{}
 	for _, stmt := range program.Statements {
-		if _, ok := stmt.(ExportStmt); ok {
+		switch s := stmt.(type) {
+		case ImportStmt:
+			moduleExports, err := r.loadModule(filename, s.Source)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", filename, err)
+			}
+			bindings := make(map[string]interface{}, len(s.Bindings))
+			for _, binding := range s.Bindings {
+				value, ok := moduleExports[binding.Exported]
+				if !ok {
+					return nil, fmt.Errorf("%s: module %q tidak mengekspor %q", filename, s.Source, binding.Exported)
+				}
+				if _, exists := bindings[binding.Local]; exists {
+					return nil, fmt.Errorf("%s: nama import %q digunakan lebih dari sekali", filename, binding.Local)
+				}
+				if _, exists := env.values[binding.Local]; exists {
+					return nil, fmt.Errorf("%s: nama import %q sudah dideklarasikan", filename, binding.Local)
+				}
+				bindings[binding.Local] = value
+			}
+			for name, value := range bindings {
+				env.Define(name, value)
+			}
 			continue
-		}
-		if _, ok := stmt.(VideoStmt); ok {
+		case ExportStmt:
+			name, err := exportedDeclarationName(s.Declaration)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", filename, err)
+			}
+			if _, exists := exports[name]; exists {
+				return nil, fmt.Errorf("%s: nama export %q dideklarasikan lebih dari sekali", filename, name)
+			}
+			if err := execStmt(s.Declaration, env); err != nil {
+				return nil, fmt.Errorf("%s: %w", filename, err)
+			}
+			value, ok := env.Get(name)
+			if !ok {
+				return nil, fmt.Errorf("%s: deklarasi export %q tidak ditemukan", filename, name)
+			}
+			exports[name] = value
 			continue
 		}
 		if err := execStmt(stmt, env); err != nil {
-			return err
+			return nil, fmt.Errorf("%s: %w", filename, err)
 		}
 	}
-	var videos []*VideoPlan
-	for _, stmt := range program.Statements {
-		if v, ok := stmt.(VideoStmt); ok {
-			wv, e := eval(v.Width, env)
-			if e != nil {
-				return e
-			}
-			hv, e := eval(v.Height, env)
-			if e != nil {
-				return e
-			}
-			fv, e := eval(v.FPS, env)
-			if e != nil {
-				return e
-			}
-			dv, e := eval(v.Duration, env)
-			if e != nil {
-				return e
-			}
-			dur, de := durationValue(dv)
-			if de != nil {
-				return fmt.Errorf("%s: %w", filename, de)
-			}
-			w := int(number(wv))
-			h := int(number(hv))
-			fps := int(number(fv))
-			if w <= 0 || h <= 0 || fps <= 0 || dur <= 0 || math.IsNaN(dur) || math.IsInf(dur, 0) {
-				return fmt.Errorf("%s: parameter video tidak valid", filename)
-			}
-			dw, dh := w, h
-			if v.DesignWidth != nil && v.DesignHeight != nil {
-				dwv, de := eval(v.DesignWidth, env)
-				if de != nil {
-					return de
-				}
-				dhv, de := eval(v.DesignHeight, env)
-				if de != nil {
-					return de
-				}
-				dw = int(number(dwv))
-				dh = int(number(dhv))
-				if dw <= 0 || dh <= 0 {
-					return fmt.Errorf("%s: design resolution harus positif", filename)
-				}
-			}
-			videos = append(videos, &VideoPlan{Width: w, Height: h, FPS: fps, Duration: dur, DesignWidth: dw, DesignHeight: dh, Body: v.Body, Env: env})
-		}
-	}
-	if len(videos) > 1 {
-		return fmt.Errorf("%s: script hanya boleh memiliki satu blok video; gunakan beberapa export untuk output berbeda", filename)
-	}
-	for _, v := range videos {
-		env.Define("lastVideo", v)
-	}
-	for _, stmt := range program.Statements {
-		ex, ok := stmt.(ExportStmt)
-		if !ok {
-			continue
-		}
-		targetValue, err := eval(ex.Target, env)
-		if err != nil {
-			return err
-		}
-		target := formatValue(targetValue)
-		var bitrate int64 = 4000000
-		if ex.Bitrate != nil {
-			bv, e := eval(ex.Bitrate, env)
-			if e != nil {
-				return e
-			}
-			bitrate = int64(number(bv))
-		}
-		if len(videos) == 0 {
-			return fmt.Errorf("%s: tidak ada blok video untuk diekspor", filename)
-		}
-		v := videos[len(videos)-1]
-		if ex.Audio == nil {
-			if err := v.Render(target, ex.Codec, bitrate); err != nil {
-				return fmt.Errorf("%s: %w", filename, err)
-			}
-			continue
-		}
-		av, err := eval(ex.Audio, env)
-		if err != nil {
-			return err
-		}
-		audioPath := mediaPath(av)
-		if audioPath == "" {
-			return fmt.Errorf("%s: sumber audio tidak valid", filename)
-		}
-		if dir := filepath.Dir(target); dir != "." {
-			if err := os.MkdirAll(dir, 0755); err != nil {
-				return fmt.Errorf("%s: gagal membuat direktori output: %w", filename, err)
-			}
-		}
-		tmpSuffix := filepath.Ext(target)
-		if tmpSuffix == "" {
-			tmpSuffix = ".mp4"
-		}
-		tmpFile, err := os.CreateTemp(filepath.Dir(target), ".vscript-video-*"+tmpSuffix)
-		if err != nil {
-			return fmt.Errorf("%s: gagal membuat file sementara audio: %w", filename, err)
-		}
-		tmpPath := tmpFile.Name()
-		tmpFile.Close()
-		os.Remove(tmpPath)
-		if err := v.Render(tmpPath, ex.Codec, bitrate); err != nil {
-			os.Remove(tmpPath)
-			return fmt.Errorf("%s: %w", filename, err)
-		}
-		if err := muxAudio(tmpPath, audioPath, target); err != nil {
-			os.Remove(tmpPath)
-			return fmt.Errorf("%s: %w", filename, err)
-		}
-		os.Remove(tmpPath)
-	}
-	return nil
+	return exports, nil
 }
 
-func mediaPath(v interface{}) string {
-	switch x := v.(type) {
-	case Media:
-		return x.Path
-	case *Media:
-		if x != nil {
-			return x.Path
-		}
+func exportedDeclarationName(stmt Stmt) (string, error) {
+	switch declaration := stmt.(type) {
+	case LetStmt:
+		return declaration.Name, nil
+	case FunctionStmt:
+		return declaration.Name, nil
 	default:
-		return formatValue(v)
-	}
-	return ""
-}
-
-func durationValue(v interface{}) (float64, error) {
-	switch x := v.(type) {
-	case float64:
-		return x, nil
-	case string:
-		return parseDurationText(x)
-	default:
-		return number(v), nil
+		return "", fmt.Errorf("export hanya mendukung deklarasi let atau function")
 	}
 }
 
-func parseDurationText(s string) (float64, error) {
-	s = strings.TrimSpace(strings.ToLower(s))
-	if s == "" {
-		return 0, fmt.Errorf("durasi kosong")
-	}
-	if strings.HasSuffix(s, "ms") {
-		n, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(s, "ms")), 64)
-		if err != nil {
-			return 0, fmt.Errorf("durasi tidak valid: %q", s)
-		}
-		return n / 1000, nil
-	}
-	if strings.HasSuffix(s, "s") {
-		n, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimSuffix(s, "s")), 64)
-		if err != nil {
-			return 0, fmt.Errorf("durasi tidak valid: %q", s)
-		}
-		return n, nil
-	}
-	n, err := strconv.ParseFloat(s, 64)
+func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]interface{}, error) {
+	module, err := r.resolver.Resolve(importerPath, specifier)
 	if err != nil {
-		return 0, fmt.Errorf("durasi tidak valid: %q", s)
+		return nil, err
 	}
-	return n, nil
+	if module.ID == "" {
+		return nil, fmt.Errorf("module resolver mengembalikan id kosong untuk %q", specifier)
+	}
+	if exports, ok := r.cache[module.ID]; ok {
+		return exports, nil
+	}
+	if r.loading[module.ID] {
+		chain := append(append([]string{}, r.stack...), module.ID)
+		return nil, fmt.Errorf("cyclic import terdeteksi: %s", strings.Join(chain, " -> "))
+	}
+
+	r.loading[module.ID] = true
+	r.stack = append(r.stack, module.ID)
+	defer func() {
+		delete(r.loading, module.ID)
+		r.stack = r.stack[:len(r.stack)-1]
+	}()
+
+	if module.Path == "" {
+		module.Path = module.ID
+	}
+	program, err := parseProgram(module.Source, module.Path)
+	if err != nil {
+		return nil, err
+	}
+	env := NewEnv(nil)
+	registerBuiltins(env)
+	env.Define("__file", module.Path)
+	exports, err := r.executeProgram(program, module.Path, env)
+	if err != nil {
+		return nil, err
+	}
+	r.cache[module.ID] = exports
+	return exports, nil
 }
 
 func execStmt(stmt Stmt, env *Env) error {
@@ -269,14 +251,14 @@ func execStmt(stmt Stmt, env *Env) error {
 	case FunctionStmt:
 		env.Define(s.Name, &Function{Params: s.Params, Body: s.Body, Closure: env})
 		return nil
+	case ImportStmt:
+		return fmt.Errorf("import hanya boleh berada di top-level")
+	case ExportStmt:
+		return fmt.Errorf("export hanya boleh berada di top-level")
 	case BreakStmt:
 		panic(BreakSignal{})
 	case ContinueStmt:
 		panic(ContinueSignal{})
-	case VideoStmt:
-		return fmt.Errorf("video block hanya boleh berada di top-level")
-	case ExportStmt:
-		return fmt.Errorf("export hanya boleh berada di top-level")
 	case ReturnStmt:
 		v, err := eval(s.Value, env)
 		if err != nil {
@@ -304,8 +286,19 @@ func execStmt(stmt Stmt, env *Env) error {
 		if err != nil {
 			return err
 		}
-		start := int(number(startValue))
-		end := int(number(endValue))
+		startNumber, err := numericValue(startValue)
+		if err != nil {
+			return fmt.Errorf("batas awal for: %w", err)
+		}
+		endNumber, err := numericValue(endValue)
+		if err != nil {
+			return fmt.Errorf("batas akhir for: %w", err)
+		}
+		if math.IsNaN(startNumber) || math.IsInf(startNumber, 0) || math.IsNaN(endNumber) || math.IsInf(endNumber, 0) {
+			return fmt.Errorf("batas for harus berupa angka finite")
+		}
+		start := int(startNumber)
+		end := int(endNumber)
 		step := 1
 		if start > end {
 			step = -1
@@ -432,9 +425,13 @@ func eval(expr Expr, env *Env) (interface{}, error) {
 		}
 		switch e.Op {
 		case TokenMinus:
-			return -number(r), nil
+			n, err := numericValue(r)
+			if err != nil {
+				return nil, err
+			}
+			return -n, nil
 		case TokenPlus:
-			return number(r), nil
+			return numericValue(r)
 		case TokenBang:
 			return !truth(r), nil
 		}
@@ -476,39 +473,118 @@ func evalBinary(e BinaryExpr, env *Env) (interface{}, error) {
 		if _, ok := r.(string); ok {
 			return formatValue(l) + formatValue(r), nil
 		}
-		return number(l) + number(r), nil
+		left, err := numericValue(l)
+		if err != nil {
+			return nil, err
+		}
+		right, err := numericValue(r)
+		if err != nil {
+			return nil, err
+		}
+		return left + right, nil
 	case TokenMinus:
-		return number(l) - number(r), nil
+		left, err := numericValue(l)
+		if err != nil {
+			return nil, err
+		}
+		right, err := numericValue(r)
+		if err != nil {
+			return nil, err
+		}
+		return left - right, nil
 	case TokenStar:
-		return number(l) * number(r), nil
+		left, err := numericValue(l)
+		if err != nil {
+			return nil, err
+		}
+		right, err := numericValue(r)
+		if err != nil {
+			return nil, err
+		}
+		return left * right, nil
 	case TokenSlash:
-		if number(r) == 0 {
+		left, err := numericValue(l)
+		if err != nil {
+			return nil, err
+		}
+		right, err := numericValue(r)
+		if err != nil {
+			return nil, err
+		}
+		if right == 0 {
 			return nil, fmt.Errorf("pembagian dengan nol")
 		}
-		return number(l) / number(r), nil
+		return left / right, nil
 	case TokenPercent:
-		if number(r) == 0 {
+		left, err := numericValue(l)
+		if err != nil {
+			return nil, err
+		}
+		right, err := numericValue(r)
+		if err != nil {
+			return nil, err
+		}
+		if right == 0 {
 			return nil, fmt.Errorf("modulo dengan nol")
 		}
-		return math.Mod(number(l), number(r)), nil
+		return math.Mod(left, right), nil
 	case TokenEqualEqual:
 		return valuesEqual(l, r), nil
 	case TokenBangEqual:
 		return !valuesEqual(l, r), nil
 	case TokenLess:
-		return number(l) < number(r), nil
+		return compareValues(l, r, e.Op)
 	case TokenLessEqual:
-		return number(l) <= number(r), nil
+		return compareValues(l, r, e.Op)
 	case TokenGreater:
-		return number(l) > number(r), nil
+		return compareValues(l, r, e.Op)
 	case TokenGreaterEqual:
-		return number(l) >= number(r), nil
+		return compareValues(l, r, e.Op)
 	case TokenAndAnd:
 		return truth(l) && truth(r), nil
 	case TokenOrOr:
 		return truth(l) || truth(r), nil
 	}
 	return nil, nil
+}
+
+func compareValues(left, right interface{}, op TokenKind) (bool, error) {
+	if leftString, ok := left.(string); ok {
+		rightString, ok := right.(string)
+		if !ok {
+			return false, fmt.Errorf("perbandingan string membutuhkan dua operand string")
+		}
+		switch op {
+		case TokenLess:
+			return leftString < rightString, nil
+		case TokenLessEqual:
+			return leftString <= rightString, nil
+		case TokenGreater:
+			return leftString > rightString, nil
+		case TokenGreaterEqual:
+			return leftString >= rightString, nil
+		}
+	}
+	leftNumber, err := numericValue(left)
+	if err != nil {
+		return false, err
+	}
+	rightNumber, err := numericValue(right)
+	if err != nil {
+		return false, err
+	}
+	switch op {
+	case TokenLess:
+		return leftNumber < rightNumber, nil
+	case TokenLessEqual:
+		return leftNumber <= rightNumber, nil
+	case TokenGreater:
+		return leftNumber > rightNumber, nil
+	case TokenGreaterEqual:
+		return leftNumber >= rightNumber, nil
+	default:
+		return false, fmt.Errorf("operator perbandingan tidak didukung")
+	}
 }
 func evalCall(e CallExpr, env *Env) (interface{}, error) {
 	callee, err := eval(e.Callee, env)
@@ -526,6 +602,8 @@ func evalCall(e CallExpr, env *Env) (interface{}, error) {
 	switch fn := callee.(type) {
 	case func([]interface{}) (interface{}, error):
 		return fn(args)
+	case printStream:
+		return fn.call(args)
 	case *Function:
 		return callFunction(fn, args)
 	default:
@@ -534,13 +612,12 @@ func evalCall(e CallExpr, env *Env) (interface{}, error) {
 }
 
 func callFunction(fn *Function, args []interface{}) (ret interface{}, err error) {
+	if len(args) != len(fn.Params) {
+		return nil, fmt.Errorf("fungsi menerima %d argumen, tapi %d diberikan", len(fn.Params), len(args))
+	}
 	child := NewEnv(fn.Closure)
 	for i, p := range fn.Params {
-		if i < len(args) {
-			child.Define(p, args[i])
-		} else {
-			child.Define(p, nil)
-		}
+		child.Define(p, args[i])
 	}
 	defer func() {
 		if r := recover(); r != nil {
@@ -564,6 +641,13 @@ func callFunction(fn *Function, args []interface{}) (ret interface{}, err error)
 }
 func property(v interface{}, name string) interface{} {
 	switch x := v.(type) {
+	case printStream:
+		switch name {
+		case "out":
+			return printStream{}
+		case "err":
+			return printStream{stderr: true}
+		}
 	case map[string]interface{}:
 		if value, ok := x[name]; ok {
 			return value
@@ -579,25 +663,6 @@ func property(v interface{}, name string) interface{} {
 		if strings.EqualFold(name, "length") {
 			return float64(len([]rune(x)))
 		}
-	case Media:
-		if name == "path" {
-			return x.Path
-		}
-		if name == "type" || name == "kind" {
-			return x.Kind
-		}
-		if name == "size" {
-			return float64(x.Size)
-		}
-	case *TimelineValue:
-		return timelineMethod(x, name)
-	case *Font:
-		switch strings.ToLower(name) {
-		case "path":
-			return x.Path
-		case "size":
-			return float64(x.Size)
-		}
 	}
 	return nil
 }
@@ -605,17 +670,17 @@ func property(v interface{}, name string) interface{} {
 func indexValue(v, index interface{}) interface{} {
 	switch x := v.(type) {
 	case []interface{}:
-		i := int(number(index))
-		if i >= 0 && i < len(x) {
-			return x[i]
+		n, err := numericValue(index)
+		if err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0 && math.Trunc(n) == n && n < float64(len(x)) {
+			return x[int(n)]
 		}
 	case map[string]interface{}:
 		return x[formatValue(index)]
 	case string:
 		r := []rune(x)
-		i := int(number(index))
-		if i >= 0 && i < len(r) {
-			return string(r[i])
+		n, err := numericValue(index)
+		if err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0 && math.Trunc(n) == n && n < float64(len(r)) {
+			return string(r[int(n)])
 		}
 	}
 	return nil
@@ -626,7 +691,18 @@ func registerBuiltins(env *Env) {
 		if len(a) < 3 {
 			return nil, fmt.Errorf("clamp(value, min, max) membutuhkan 3 argumen")
 		}
-		v, lo, hi := number(a[0]), number(a[1]), number(a[2])
+		v, err := numericValue(a[0])
+		if err != nil {
+			return nil, err
+		}
+		lo, err := numericValue(a[1])
+		if err != nil {
+			return nil, err
+		}
+		hi, err := numericValue(a[2])
+		if err != nil {
+			return nil, err
+		}
 		if v < lo {
 			return lo, nil
 		}
@@ -639,74 +715,20 @@ func registerBuiltins(env *Env) {
 		if len(a) < 3 {
 			return nil, fmt.Errorf("lerp(a, b, t) membutuhkan 3 argumen")
 		}
-		return number(a[0]) + (number(a[1])-number(a[0]))*number(a[2]), nil
-	})
-	env.Define("easeIn", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("easeIn(t) membutuhkan 1 argumen")
-		}
-		t := clamp01(number(a[0]))
-		return t * t, nil
-	})
-	env.Define("easeOut", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("easeOut(t) membutuhkan 1 argumen")
-		}
-		t := clamp01(number(a[0]))
-		return 1 - (1-t)*(1-t), nil
-	})
-	env.Define("easeInOut", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("easeInOut(t) membutuhkan 1 argumen")
-		}
-		t := clamp01(number(a[0]))
-		if t < 0.5 {
-			return 2 * t * t, nil
-		}
-		return 1 - math.Pow(-2*t+2, 2)/2, nil
-	})
-	env.Define("timeline", func(a []interface{}) (interface{}, error) {
-		d := 0.0
-		if len(a) > 0 {
-			d = number(a[0])
-		}
-		if math.IsNaN(d) || math.IsInf(d, 0) || d < 0 {
-			return nil, fmt.Errorf("duration timeline tidak valid")
-		}
-		return NewTimeline(d), nil
-	})
-	env.Define("keyframe", func(a []interface{}) (interface{}, error) {
-		if len(a) < 4 {
-			return nil, fmt.Errorf("keyframe(timeline, track, time, value) membutuhkan 4 argumen")
-		}
-		t, ok := a[0].(*TimelineValue)
-		if !ok {
-			return nil, fmt.Errorf("argumen pertama keyframe harus timeline")
-		}
-		if err := t.Add(formatValue(a[1]), number(a[2]), a[3]); err != nil {
-			return nil, err
-		}
-		return t, nil
-	})
-	env.Define("font", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("font(path, size?) membutuhkan path")
-		}
-		path := formatValue(a[0])
-		size := 48
-		if len(a) > 1 {
-			size = int(number(a[1]))
-		}
-		if size < 1 {
-			size = 1
-		}
-		f, err := NewFont(path, size)
+		start, err := numericValue(a[0])
 		if err != nil {
 			return nil, err
 		}
-		return f, nil
+		end, err := numericValue(a[1])
+		if err != nil {
+			return nil, err
+		}
+		t, err := numericValue(a[2])
+		if err != nil {
+			return nil, err
+		}
+		return start + (end-start)*t, nil
 	})
-	env.Define("audio", loadMedia)
 	env.Define("env", func(a []interface{}) (interface{}, error) {
 		if len(a) < 1 {
 			return nil, fmt.Errorf("env(name, fallback?) membutuhkan nama")
@@ -721,20 +743,7 @@ func registerBuiltins(env *Env) {
 		}
 		return "", nil
 	})
-	env.Define("muxAudio", func(a []interface{}) (interface{}, error) {
-		if len(a) < 3 {
-			return nil, fmt.Errorf("muxAudio(video, audio, output) membutuhkan 3 argumen")
-		}
-		return nil, muxAudio(mediaPath(a[0]), mediaPath(a[1]), formatValue(a[2]))
-	})
-	env.Define("print", func(a []interface{}) (interface{}, error) {
-		parts := make([]string, len(a))
-		for i, v := range a {
-			parts[i] = formatValue(v)
-		}
-		fmt.Println(strings.Join(parts, " "))
-		return nil, nil
-	})
+	env.Define("print", printStream{})
 	env.Define("sin", unaryNumberBuiltin(math.Sin))
 	env.Define("cos", unaryNumberBuiltin(math.Cos))
 	env.Define("tan", unaryNumberBuiltin(math.Tan))
@@ -746,10 +755,17 @@ func registerBuiltins(env *Env) {
 		if len(a) == 0 {
 			return nil, fmt.Errorf("min() membutuhkan minimal 1 argumen")
 		}
-		m := number(a[0])
+		m, err := numericValue(a[0])
+		if err != nil {
+			return nil, err
+		}
 		for _, v := range a[1:] {
-			if number(v) < m {
-				m = number(v)
+			n, err := numericValue(v)
+			if err != nil {
+				return nil, err
+			}
+			if n < m {
+				m = n
 			}
 		}
 		return m, nil
@@ -758,10 +774,17 @@ func registerBuiltins(env *Env) {
 		if len(a) == 0 {
 			return nil, fmt.Errorf("max() membutuhkan minimal 1 argumen")
 		}
-		m := number(a[0])
+		m, err := numericValue(a[0])
+		if err != nil {
+			return nil, err
+		}
 		for _, v := range a[1:] {
-			if number(v) > m {
-				m = number(v)
+			n, err := numericValue(v)
+			if err != nil {
+				return nil, err
+			}
+			if n > m {
+				m = n
 			}
 		}
 		return m, nil
@@ -903,9 +926,24 @@ func registerBuiltins(env *Env) {
 		return string(b), nil
 	})
 	env.Define("HttpReq", httpReq)
-	env.Define("getMedia", getMedia)
-	env.Define("loadMedia", loadMedia)
 	env.Define("now", func(a []interface{}) (interface{}, error) { return time.Now().Unix(), nil })
+}
+
+type printStream struct {
+	stderr bool
+}
+
+func (p printStream) call(args []interface{}) (interface{}, error) {
+	parts := make([]string, len(args))
+	for i, value := range args {
+		parts[i] = formatValue(value)
+	}
+	writer := os.Stdout
+	if p.stderr {
+		writer = os.Stderr
+	}
+	_, err := fmt.Fprintln(writer, strings.Join(parts, " "))
+	return nil, err
 }
 
 func valuesEqual(a, b interface{}) bool {
@@ -913,7 +951,9 @@ func valuesEqual(a, b interface{}) bool {
 		return a == nil && b == nil
 	}
 	if isNumeric(a) && isNumeric(b) {
-		return number(a) == number(b)
+		left, _ := numericValue(a)
+		right, _ := numericValue(b)
+		return left == right
 	}
 	if reflect.TypeOf(a) != reflect.TypeOf(b) {
 		return false
@@ -930,22 +970,16 @@ func isNumeric(v interface{}) bool {
 	}
 }
 
-func clamp01(v float64) float64 {
-	if v < 0 {
-		return 0
-	}
-	if v > 1 {
-		return 1
-	}
-	return v
-}
-
 func unaryNumberBuiltin(fn func(float64) float64) func([]interface{}) (interface{}, error) {
 	return func(a []interface{}) (interface{}, error) {
 		if len(a) < 1 {
 			return nil, fmt.Errorf("fungsi membutuhkan 1 argumen")
 		}
-		return fn(number(a[0])), nil
+		n, err := numericValue(a[0])
+		if err != nil {
+			return nil, err
+		}
+		return fn(n), nil
 	}
 }
 
@@ -958,13 +992,7 @@ func httpReq(a []interface{}) (interface{}, error) {
 	var bodyBytes []byte
 	contentType := ""
 	if len(a) > 2 && a[2] != nil {
-		switch x := a[2].(type) {
-		case Media:
-			b, e := os.ReadFile(x.Path)
-			if e != nil {
-				return nil, e
-			}
-			bodyBytes, contentType = b, mimeForMedia(x)
+		switch a[2].(type) {
 		case map[string]interface{}, []interface{}:
 			b, e := json.Marshal(a[2])
 			if e != nil {
@@ -979,7 +1007,7 @@ func httpReq(a []interface{}) (interface{}, error) {
 	if e != nil {
 		return nil, e
 	}
-	req.Header.Set("User-Agent", "vscript/0.2.3")
+	req.Header.Set("User-Agent", "geats/0.1.0")
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
@@ -1014,194 +1042,4 @@ func httpReq(a []interface{}) (interface{}, error) {
 		"ok":      res.StatusCode >= 200 && res.StatusCode < 300,
 		"headers": headers,
 	}, nil
-}
-
-func mimeForMedia(m Media) string {
-	ext := strings.ToLower(filepath.Ext(m.Path))
-	switch ext {
-	case ".png":
-		return "image/png"
-	case ".jpg", ".jpeg":
-		return "image/jpeg"
-	case ".webp":
-		return "image/webp"
-	case ".gif":
-		return "image/gif"
-	case ".mp3":
-		return "audio/mpeg"
-	case ".wav":
-		return "audio/wav"
-	case ".ogg":
-		return "audio/ogg"
-	case ".mp4":
-		return "video/mp4"
-	case ".webm":
-		return "video/webm"
-	default:
-		return "application/octet-stream"
-	}
-}
-
-func getMedia(a []interface{}) (interface{}, error) {
-	if len(a) < 1 {
-		return nil, fmt.Errorf("getMedia(url) membutuhkan url")
-	}
-	url := formatValue(a[0])
-	req, e := http.NewRequest("GET", url, nil)
-	if e != nil {
-		return nil, e
-	}
-	req.Header.Set("User-Agent", "vscript/0.2.3")
-	client := &http.Client{Timeout: 120 * time.Second}
-	res, e := client.Do(req)
-	if e != nil {
-		return nil, e
-	}
-	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, fmt.Errorf("getMedia: http %d", res.StatusCode)
-	}
-	ct := strings.ToLower(res.Header.Get("Content-Type"))
-	if strings.Contains(ct, ";") {
-		ct = strings.SplitN(ct, ";", 2)[0]
-	}
-	ext := ""
-	if parsed, parseErr := urlpkg.Parse(url); parseErr == nil {
-		ext = filepath.Ext(parsed.Path)
-	}
-	if ext == "" {
-		switch ct {
-		case "image/png":
-			ext = ".png"
-		case "image/jpeg":
-			ext = ".jpg"
-		case "image/webp":
-			ext = ".webp"
-		case "image/gif":
-			ext = ".gif"
-		case "audio/mpeg":
-			ext = ".mp3"
-		case "audio/wav", "audio/x-wav":
-			ext = ".wav"
-		case "audio/ogg":
-			ext = ".ogg"
-		case "video/mp4":
-			ext = ".mp4"
-		case "video/webm":
-			ext = ".webm"
-		default:
-			ext = ".bin"
-		}
-	}
-	kind := mediaKind(ct, ext)
-	tmp, e := os.CreateTemp("", "vscript-media-*-"+ext)
-	if e != nil {
-		return nil, e
-	}
-	name := tmp.Name()
-	written, copyErr := io.Copy(tmp, res.Body)
-	closeErr := tmp.Close()
-	if copyErr != nil {
-		os.Remove(name)
-		return nil, copyErr
-	}
-	if closeErr != nil {
-		os.Remove(name)
-		return nil, closeErr
-	}
-	return Media{Path: name, Kind: kind, Size: written}, nil
-}
-
-func mediaKind(contentType, ext string) string {
-	if strings.HasPrefix(contentType, "image/") {
-		return "image"
-	}
-	if strings.HasPrefix(contentType, "audio/") {
-		return "audio"
-	}
-	if strings.HasPrefix(contentType, "video/") {
-		return "video"
-	}
-	ext = strings.ToLower(ext)
-	switch ext {
-	case ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif":
-		return "image"
-	case ".mp3", ".wav", ".ogg", ".flac", ".aac", ".m4a":
-		return "audio"
-	case ".mp4", ".mkv", ".webm", ".mov", ".avi":
-		return "video"
-	default:
-		return "binary"
-	}
-}
-
-func loadMedia(a []interface{}) (interface{}, error) {
-	if len(a) < 1 {
-		return nil, fmt.Errorf("loadMedia(path) membutuhkan path")
-	}
-	p := formatValue(a[0])
-	st, e := os.Stat(p)
-	if e != nil {
-		return nil, e
-	}
-	if st.IsDir() {
-		return nil, fmt.Errorf("path media bukan file: %s", p)
-	}
-	return Media{Path: p, Kind: mediaKind("", filepath.Ext(p)), Size: st.Size()}, nil
-}
-
-func parseHexColor(s string) (color.RGBA, error) {
-	s = strings.TrimSpace(strings.TrimPrefix(s, "#"))
-	if len(s) == 3 || len(s) == 4 {
-		var out [4]uint8
-		for i := 0; i < len(s); i++ {
-			decoded, err := hex.DecodeString(string([]byte{s[i], s[i]}))
-			if err != nil {
-				return color.RGBA{}, fmt.Errorf("warna hex tidak valid: %q", s)
-			}
-			out[i] = decoded[0]
-		}
-		if len(s) == 3 {
-			out[3] = 255
-		}
-		return color.RGBA{out[0], out[1], out[2], out[3]}, nil
-	}
-	if len(s) != 6 && len(s) != 8 {
-		return color.RGBA{}, fmt.Errorf("warna hex harus #RGB, #RGBA, #RRGGBB, atau #RRGGBBAA")
-	}
-	decoded := make([]byte, len(s)/2)
-	if _, err := hex.Decode(decoded, []byte(s)); err != nil {
-		return color.RGBA{}, fmt.Errorf("warna hex tidak valid: %q", s)
-	}
-	if len(decoded) == 3 {
-		return color.RGBA{decoded[0], decoded[1], decoded[2], 255}, nil
-	}
-	return color.RGBA{decoded[0], decoded[1], decoded[2], decoded[3]}, nil
-}
-
-func decodeImage(path string) (image.Image, error) {
-	f, e := os.Open(path)
-	if e != nil {
-		return nil, e
-	}
-	defer f.Close()
-	img, fmtName, e := image.Decode(f)
-	_ = fmtName
-	return img, e
-}
-func encodePNG(img image.Image, path string) error {
-	f, e := os.Create(path)
-	if e != nil {
-		return e
-	}
-	defer f.Close()
-	return png.Encode(f, img)
-}
-func encodeJPEG(img image.Image, path string) error {
-	f, e := os.Create(path)
-	if e != nil {
-		return e
-	}
-	defer f.Close()
-	return jpeg.Encode(f, img, &jpeg.Options{Quality: 92})
 }

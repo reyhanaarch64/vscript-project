@@ -29,22 +29,6 @@ else { print("other"); }
 	}
 }
 
-func TestVideoDesignClause(t *testing.T) {
-	source := `video 1920 1080 30fps 2s design 480 270 { background("#000000"); }`
-	tokens, err := NewLexer(source).Lex()
-	if err != nil {
-		t.Fatal(err)
-	}
-	program, err := NewParser(tokens).Parse()
-	if err != nil {
-		t.Fatal(err)
-	}
-	v := program.Statements[0].(VideoStmt)
-	if v.DesignWidth == nil || v.DesignHeight == nil {
-		t.Fatal("design clause hilang")
-	}
-}
-
 func TestInvalidNumberFailsParsing(t *testing.T) {
 	source := `let x = 1.2.3;`
 	tokens, err := NewLexer(source).Lex()

@@ -70,23 +70,20 @@ type FunctionStmt struct {
 
 func (FunctionStmt) stmtNode() {}
 
-type VideoStmt struct {
-	Width        Expr
-	Height       Expr
-	FPS          Expr
-	Duration     Expr
-	DesignWidth  Expr
-	DesignHeight Expr
-	Body         *BlockStmt
+type ImportBinding struct {
+	Exported string
+	Local    string
 }
 
-func (VideoStmt) stmtNode() {}
+type ImportStmt struct {
+	Bindings []ImportBinding
+	Source   string
+}
+
+func (ImportStmt) stmtNode() {}
 
 type ExportStmt struct {
-	Target  Expr
-	Codec   string
-	Bitrate Expr
-	Audio   Expr
+	Declaration Stmt
 }
 
 func (ExportStmt) stmtNode() {}

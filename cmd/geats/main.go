@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"vscript/engine"
+	"geats/engine"
 )
 
 func main() {
@@ -14,11 +14,7 @@ func main() {
 		os.Exit(2)
 	}
 	if args[0] == "--version" || args[0] == "-v" {
-		fmt.Println("vscript 0.2.3")
-		return
-	}
-	if args[0] == "paths" {
-		fmt.Println(engine.FFmpegSearchPaths()[0])
+		fmt.Println("geats 0.1.0")
 		return
 	}
 
@@ -45,8 +41,7 @@ func main() {
 }
 
 func printUsage() {
-	fmt.Println("penggunaan: vscript <file.vs>")
-	fmt.Println("           vscript run <file.vs>")
-	fmt.Println("           vscript paths")
-	fmt.Println("           vscript --version")
+	fmt.Println("penggunaan: geats <file.gts>")
+	fmt.Println("           geats run <file.gts>")
+	fmt.Println("           geats --version")
 }

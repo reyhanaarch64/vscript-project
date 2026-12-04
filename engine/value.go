@@ -13,12 +13,6 @@ type Function struct {
 	Closure *Env
 }
 
-type Media struct {
-	Path string
-	Kind string
-	Size int64
-}
-
 type Env struct {
 	values map[string]interface{}
 	parent *Env
@@ -46,25 +40,26 @@ func (e *Env) Set(name string, v interface{}) bool {
 	return false
 }
 
-func number(v interface{}) float64 {
+func numericValue(v interface{}) (float64, error) {
 	switch x := v.(type) {
 	case float64:
-		return x
+		return x, nil
 	case int:
-		return float64(x)
+		return float64(x), nil
 	case int64:
-		return float64(x)
+		return float64(x), nil
 	case float32:
-		return float64(x)
+		return float64(x), nil
 	case bool:
 		if x {
-			return 1
+			return 1, nil
 		}
-		return 0
+		return 0, nil
 	default:
-		return 0
+		return 0, fmt.Errorf("nilai bertipe %T bukan angka", v)
 	}
 }
+
 func truth(v interface{}) bool {
 	if v == nil {
 		return false

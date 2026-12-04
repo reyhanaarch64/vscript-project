@@ -1,9 +1,6 @@
 package engine
 
-import (
-	"fmt"
-	"strings"
-)
+import "fmt"
 
 type Parser struct {
 	tokens []Token
@@ -25,20 +22,14 @@ func (p *Parser) Parse() (*Program, error) {
 }
 
 func (p *Parser) statement() (Stmt, error) {
+	if p.matchIdent("import") {
+		return p.importStmt()
+	}
+	if p.matchIdent("export") {
+		return p.exportStmt()
+	}
 	if p.matchIdent("let") {
-		name, err := p.consumeIdent("nama variabel")
-		if err != nil {
-			return nil, err
-		}
-		if _, err := p.consume(TokenEqual, "="); err != nil {
-			return nil, err
-		}
-		value, err := p.expression()
-		if err != nil {
-			return nil, err
-		}
-		p.optional(TokenSemicolon)
-		return LetStmt{Name: name.Text, Value: value}, nil
+		return p.letStmt()
 	}
 	if p.matchIdent("function") {
 		return p.functionStmt()
@@ -68,13 +59,6 @@ func (p *Parser) statement() (Stmt, error) {
 		p.optional(TokenSemicolon)
 		return ReturnStmt{Value: value}, nil
 	}
-	if p.matchIdent("video") {
-		return p.videoStmt()
-	}
-	if p.matchIdent("export") {
-		return p.exportStmt()
-	}
-
 	if p.check(TokenIdent) && p.peekKind(1) == TokenEqual {
 		name := p.advance().Text
 		p.advance()
@@ -92,6 +76,79 @@ func (p *Parser) statement() (Stmt, error) {
 	}
 	p.optional(TokenSemicolon)
 	return ExprStmt{Expr: expr}, nil
+}
+
+func (p *Parser) letStmt() (Stmt, error) {
+	name, err := p.consumeIdent("nama variabel")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := p.consume(TokenEqual, "="); err != nil {
+		return nil, err
+	}
+	value, err := p.expression()
+	if err != nil {
+		return nil, err
+	}
+	p.optional(TokenSemicolon)
+	return LetStmt{Name: name.Text, Value: value}, nil
+}
+
+func (p *Parser) importStmt() (Stmt, error) {
+	if _, err := p.consume(TokenLeftBrace, "{"); err != nil {
+		return nil, err
+	}
+	bindings := []ImportBinding{}
+	if p.check(TokenRightBrace) {
+		return nil, p.errorf("import harus memiliki minimal satu nama")
+	}
+	for {
+		exported, err := p.consumeIdent("nama export")
+		if err != nil {
+			return nil, err
+		}
+		local := exported.Text
+		if p.matchIdent("as") {
+			alias, aliasErr := p.consumeIdent("alias import")
+			if aliasErr != nil {
+				return nil, aliasErr
+			}
+			local = alias.Text
+		}
+		bindings = append(bindings, ImportBinding{Exported: exported.Text, Local: local})
+		if !p.match(TokenComma) {
+			break
+		}
+	}
+	if _, err := p.consume(TokenRightBrace, "}"); err != nil {
+		return nil, err
+	}
+	if !p.matchIdent("from") {
+		return nil, p.errorf("diharapkan 'from' setelah daftar import")
+	}
+	source, err := p.consume(TokenString, "path module")
+	if err != nil {
+		return nil, err
+	}
+	p.optional(TokenSemicolon)
+	return ImportStmt{Bindings: bindings, Source: source.Text}, nil
+}
+
+func (p *Parser) exportStmt() (Stmt, error) {
+	var declaration Stmt
+	var err error
+	switch {
+	case p.matchIdent("let"):
+		declaration, err = p.letStmt()
+	case p.matchIdent("function"):
+		declaration, err = p.functionStmt()
+	default:
+		return nil, p.errorf("export hanya mendukung deklarasi let atau function")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ExportStmt{Declaration: declaration}, nil
 }
 
 func (p *Parser) functionStmt() (Stmt, error) {
@@ -189,92 +246,6 @@ func (p *Parser) whileStmt() (Stmt, error) {
 		return nil, err
 	}
 	return WhileStmt{Cond: cond, Body: body}, nil
-}
-
-func (p *Parser) videoStmt() (Stmt, error) {
-	width, err := p.expression()
-	if err != nil {
-		return nil, err
-	}
-	height, err := p.expression()
-	if err != nil {
-		return nil, err
-	}
-	fps, err := p.expression()
-	if err != nil {
-		return nil, err
-	}
-	if p.check(TokenIdent) && strings.ToLower(p.peek().Text) == "fps" {
-		p.advance()
-	}
-	duration, err := p.durationExpression()
-	if err != nil {
-		return nil, err
-	}
-	var designWidth, designHeight Expr
-	if p.matchIdent("design") {
-		designWidth, err = p.expression()
-		if err != nil {
-			return nil, err
-		}
-		designHeight, err = p.expression()
-		if err != nil {
-			return nil, err
-		}
-	}
-	body, err := p.block()
-	if err != nil {
-		return nil, err
-	}
-	return VideoStmt{Width: width, Height: height, FPS: fps, Duration: duration, DesignWidth: designWidth, DesignHeight: designHeight, Body: body}, nil
-}
-
-func (p *Parser) durationExpression() (Expr, error) {
-	if p.check(TokenNumber) {
-		n := p.advance()
-		suffix := ""
-		if p.check(TokenIdent) {
-			s := strings.ToLower(p.peek().Text)
-			if s == "s" || s == "ms" {
-				p.advance()
-				suffix = s
-			}
-		}
-		return LiteralExpr{Value: n.Text + suffix}, nil
-	}
-	return p.expression()
-}
-
-func (p *Parser) exportStmt() (Stmt, error) {
-	p.matchIdent("video")
-	target, err := p.expression()
-	if err != nil {
-		return nil, err
-	}
-	codec := "libx264"
-	var bitrate Expr
-	var audio Expr
-	if p.matchIdent("codec") {
-		c, e := p.consume(TokenString, "nama codec")
-		if e != nil {
-			return nil, e
-		}
-		codec = c.Text
-	}
-	if p.matchIdent("bitrate") {
-		bitrate, err = p.expression()
-		if err != nil {
-			return nil, err
-		}
-	}
-	if p.matchIdent("audio") {
-		audio, err = p.expression()
-		if err != nil {
-			return nil, err
-		}
-	}
-	p.optional(TokenSemicolon)
-	return ExportStmt{Target: target, Codec: codec, Bitrate: bitrate, Audio: audio}, nil
 }
 
 func (p *Parser) block() (*BlockStmt, error) {

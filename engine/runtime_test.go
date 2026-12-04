@@ -1,52 +1,190 @@
 package engine
 
 import (
-	"image/color"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
-func TestParseHexColor(t *testing.T) {
-	c, err := parseHexColor("#0af")
-	if err != nil || c != (colorRGBA(0x00, 0xaa, 0xff, 0xff)) {
-		t.Fatalf("warna #0af salah: %#v %v", c, err)
+func TestRunGeneralPurposeProgram(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "result.json")
+	source := fmt.Sprintf(`
+function sum(values) {
+    let total = 0;
+    for i in 0..2 {
+        total = total + values[i];
+    }
+    return total;
+}
+let result = { "sum": sum([2, 3, 5]), "ready": true };
+writeFile(%q, json(result));
+`, output)
+
+	if err := Run(source, "example.gts"); err != nil {
+		t.Fatal(err)
 	}
-	c, err = parseHexColor("#11223380")
-	if err != nil || c != (colorRGBA(0x11, 0x22, 0x33, 0x80)) {
-		t.Fatalf("warna alpha salah: %#v %v", c, err)
+	got, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err = parseHexColor("#gg0000"); err == nil {
-		t.Fatal("warna invalid seharusnya menghasilkan error")
+	if string(got) != `{"ready":true,"sum":10}` {
+		t.Fatalf("got %s", got)
 	}
 }
 
-func colorRGBA(r, g, b, a uint8) color.RGBA { return color.RGBA{r, g, b, a} }
+func TestVideoIsAnOrdinaryIdentifier(t *testing.T) {
+	if err := Run(`let video = 1; video = video + 1;`, "identifier.gts"); err != nil {
+		t.Fatalf("video should not be a language feature or reserved keyword: %v", err)
+	}
+}
+
+func TestLanguageExpressionsFunctionsAndControlFlow(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "result.json")
+	source := fmt.Sprintf(`
+function factorial(n) {
+    if n <= 1 { return 1; }
+    return n * factorial(n - 1);
+}
+function findValue() {
+    for n in 1..5 {
+        if n == 4 { return n; }
+    }
+    return -1;
+}
+let product = 2 + 3 * 4;
+let logic = false || !false && true;
+let orShortCircuit = true || missingName;
+let andShortCircuit = false && missingName;
+let values = [10, "é", 30];
+let person = { age: 20 };
+let record = {
+    first: values[0],
+    count: values.length,
+    chars: "éa".length,
+    property: person.age,
+    indexed: person["age"],
+    missing: null,
+    unicodeIndex: "éa"[0]
+};
+let ascending = 0;
+for i in 1..3 { ascending = ascending + i; }
+let descending = 0;
+for i in 3..1 { descending = descending + i; }
+let index = 0;
+let whileTotal = 0;
+while index < 6 {
+    index = index + 1;
+    if index == 2 { continue; }
+    if index == 5 { break; }
+    whileTotal = whileTotal + index;
+}
+let nestedTotal = 0;
+for outer in 1..2 {
+    for inner in 1..3 {
+        if inner == 2 { break; }
+        nestedTotal = nestedTotal + 1;
+    }
+}
+let branch = "else";
+if false { branch = "if"; }
+else if true { branch = "else-if"; }
+let result = {
+    "product": product,
+    "logic": logic,
+    "orShortCircuit": orShortCircuit,
+    "andShortCircuit": andShortCircuit,
+    "factorial": factorial(6),
+    "findValue": findValue(),
+    "record": record,
+    "ascending": ascending,
+    "descending": descending,
+    "whileTotal": whileTotal,
+    "nestedTotal": nestedTotal,
+    "branch": branch
+};
+writeFile(%q, json(result));
+`, output)
+
+	if err := Run(source, "language-features.gts"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"andShortCircuit":false,"ascending":6,"branch":"else-if","descending":6,"factorial":720,"findValue":4,"logic":true,"nestedTotal":2,"orShortCircuit":true,"product":14,"record":{"chars":2,"count":3,"first":10,"indexed":20,"missing":null,"property":20,"unicodeIndex":"é"},"whileTotal":8}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestFunctionArityMismatchReturnsError(t *testing.T) {
+	for _, source := range []string{
+		`function identity(value) { return value; } identity();`,
+		`function identity(value) { return value; } identity(1, 2);`,
+	} {
+		if err := Run(source, "arity.gts"); err == nil {
+			t.Fatalf("expected an arity error for %q", source)
+		}
+	}
+}
+
+func TestInvalidNumericOperandsReturnErrors(t *testing.T) {
+	for _, source := range []string{
+		`let result = "text" - 1;`,
+		`let result = 1 < "2";`,
+		`for i in "not-a-number"..2 { print(i); }`,
+		`let result = sqrt("not-a-number");`,
+		`let result = missingName;`,
+		`let result = 1 / 0;`,
+	} {
+		if err := Run(source, "invalid-number.gts"); err == nil {
+			t.Errorf("expected a numeric type error for %q", source)
+		}
+	}
+}
+
+func TestRunErrorsIncludeSourceFilename(t *testing.T) {
+	for _, source := range []string{
+		`let value = 1; @`,
+		`let value = missingName;`,
+	} {
+		err := Run(source, "source.gts")
+		if err == nil || !strings.Contains(err.Error(), "source.gts:") {
+			t.Errorf("expected filename in source error, got %v", err)
+		}
+	}
+}
+
+func TestStringOrderingAndInvalidIndexes(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "result.json")
+	source := fmt.Sprintf(`
+let values = ["first", "second"];
+let result = {
+    "ordered": "alpha" < "beta",
+    "badIndex": values["not-a-number"],
+    "fractionalIndex": values[0.5]
+};
+writeFile(%q, json(result));
+`, output)
+	if err := Run(source, "string-and-index.gts"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"badIndex":null,"fractionalIndex":null,"ordered":true}` {
+		t.Fatalf("unexpected result: %s", got)
+	}
+}
 
 func TestModuloByZero(t *testing.T) {
 	env := NewEnv(nil)
 	got, err := evalBinary(BinaryExpr{Left: LiteralExpr{Value: 10.0}, Op: TokenPercent, Right: LiteralExpr{Value: 0.0}}, env)
 	if err == nil || got != nil {
 		t.Fatalf("got %#v, err=%v", got, err)
-	}
-}
-
-func TestParseDurationTextStrict(t *testing.T) {
-	tests := []struct {
-		in   string
-		want float64
-	}{
-		{"2s", 2},
-		{"1500ms", 1.5},
-		{"0.5", 0.5},
-	}
-	for _, tc := range tests {
-		got, err := parseDurationText(tc.in)
-		if err != nil || got != tc.want {
-			t.Fatalf("duration %q: got %v, err=%v", tc.in, got, err)
-		}
-	}
-	for _, bad := range []string{"2seconds", "1.5junk", "", "12msx"} {
-		if _, err := parseDurationText(bad); err == nil {
-			t.Fatalf("duration invalid %q seharusnya error", bad)
-		}
 	}
 }
