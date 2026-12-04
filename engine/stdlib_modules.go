@@ -17,6 +17,8 @@ func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource
 		exports = map[string]interface{}{"env": environmentModule()}
 	case "std:time":
 		exports = map[string]interface{}{"time": timeModule()}
+	case "std:os":
+		exports = map[string]interface{}{"os": osModule(runtime)}
 	case "std:http":
 		exports = map[string]interface{}{
 			"HttpReq":    httpReqBuiltin,

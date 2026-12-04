@@ -59,11 +59,12 @@ func (FileModuleResolver) Resolve(importerPath, specifier string) (ModuleSource,
 }
 
 type moduleRuntime struct {
-	resolver ModuleResolver
-	cache    map[string]map[string]interface{}
-	loading  map[string]bool
-	stack    []string
-	servers  []*httpServerValue
+	resolver    ModuleResolver
+	cache       map[string]map[string]interface{}
+	loading     map[string]bool
+	stack       []string
+	servers     []*httpServerValue
+	programArgs []string
 }
 
 func Run(source, filename string) (err error) {
@@ -72,6 +73,15 @@ func Run(source, filename string) (err error) {
 
 // RunWithResolver executes source using the supplied module resolution strategy.
 func RunWithResolver(source, filename string, resolver ModuleResolver) (err error) {
+	return runWithResolverAndArgs(source, filename, resolver, nil)
+}
+
+// RunWithArgs executes source with arguments available through std.os.args().
+func RunWithArgs(source, filename string, args []string) (err error) {
+	return runWithResolverAndArgs(source, filename, FileModuleResolver{}, args)
+}
+
+func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, args []string) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			switch x := r.(type) {
@@ -96,9 +106,10 @@ func RunWithResolver(source, filename string, resolver ModuleResolver) (err erro
 	env := NewEnv(nil)
 	env.Define("__file", filename)
 	runtime := &moduleRuntime{
-		resolver: resolver,
-		cache:    map[string]map[string]interface{}{},
-		loading:  map[string]bool{},
+		resolver:    resolver,
+		cache:       map[string]map[string]interface{}{},
+		loading:     map[string]bool{},
+		programArgs: append([]string(nil), args...),
 	}
 	_, err = runtime.executeProgram(program, filename, env)
 	if err == nil {

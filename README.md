@@ -77,7 +77,25 @@ std.io.print("hasil:", std.math.sqrt(81));
 let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
 ```
 
-module yang tersedia: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON encode melalui `std.json.encode`, environment melalui `std.env.get`, dan waktu melalui `std.time.now`.
+module yang tersedia: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON encode melalui `std.json.encode`, environment melalui `std.env.get`, waktu melalui `std.time.now`, dan fitur proses/sistem melalui `std.os.*`.
+
+### proses dan sistem operasi
+
+`std.os.run(program, args, options?)` menjalankan executable secara synchronous tanpa shell. `args` harus berupa array string; hasilnya object dengan `exitCode`, `stdout`, dan `stderr`. opsi yang tersedia adalah `cwd`. kegagalan menjalankan executable menghasilkan error, sedangkan exit code non-zero tetap dikembalikan di result.
+
+```geats
+import std from "std:io";
+import std from "std:os";
+
+let result = std.os.run("program", ["--version"]);
+std.io.print(result.exitCode, result.stdout, result.stderr);
+std.os.args();
+std.os.cwd();
+std.os.platform;
+std.os.arch;
+```
+
+`std.os.chdir(path)` mengubah working directory proses geats.
 
 ### server HTTP lokal
 

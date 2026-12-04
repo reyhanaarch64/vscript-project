@@ -24,11 +24,12 @@ geats adalah bahasa scripting general-purpose yang diinterpretasikan. implementa
 - operator unary `!`, `+`, `-`; aritmatika `+`, `-`, `*`, `/`, `%`; equality; perbandingan; dan boolean `&&`/`||`.
 - short-circuit untuk `&&`/`||`; hasil operator tersebut boolean.
 - akses array/string dengan index, akses object dengan key, dan property `length` untuk string, array, dan object.
-- standard library di-import secara eksplisit melalui `std:*`: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
+- standard library di-import secara eksplisit melalui `std:*`: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
 - output terminal tersedia sebagai `std.io.print(...)` dan `std.io.print.out(...)` ke stdout, serta `std.io.print.err(...)` ke stderr.
 - filesystem, path, JSON encode, environment variable, dan waktu tersedia masing-masing melalui `std.fs`, `std.path`, `std.json`, `std.env`, dan `std.time`.
 - HTTP client `std.HttpReq(method, url, body?, headers?)` menghasilkan object `status`, `body`, `ok`, dan `headers`.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
+- `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
 - module lokal mendukung named import/export, cache per eksekusi, deteksi siklus, dan custom `ModuleResolver`.
 - CLI dapat menjalankan file `.gts` dan menampilkan versi.
 
@@ -192,10 +193,11 @@ person.name = "hana";
 **sudah tersedia:**
 
 - [x] standard library dipisah berdasarkan tanggung jawab dan di-import secara eksplisit memakai prefix `std:*`.
-- [x] modul `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
+- [x] modul `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
 - [x] output stdout/stderr melalui `std.io.print`, `std.io.print.out`, dan `std.io.print.err`.
 - [x] HTTP server `std.HttpServer(port, handler, host?)`, response string/object, bind loopback default, batas body 1 MiB, dan graceful shutdown.
 - [x] test untuk standard module dan HTTP server-client round-trip.
+- [x] `std.os` untuk menjalankan executable tanpa shell, mengakses cwd/args/platform/arch, dan mengembalikan stdout/stderr/exit code.
 
 **pekerjaan:**
 

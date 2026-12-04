@@ -19,6 +19,7 @@ func main() {
 	}
 
 	file := args[0]
+	programArgs := args[1:]
 	if file == "run" {
 		if len(args) < 2 {
 			fmt.Fprintln(os.Stderr, "kesalahan: file sumber belum diberikan")
@@ -26,6 +27,7 @@ func main() {
 			os.Exit(2)
 		}
 		file = args[1]
+		programArgs = args[2:]
 	}
 
 	source, err := os.ReadFile(file)
@@ -34,7 +36,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	if err := engine.Run(string(source), file); err != nil {
+	if err := engine.RunWithArgs(string(source), file, programArgs); err != nil {
 		fmt.Fprintf(os.Stderr, "kesalahan: %v\n", err)
 		os.Exit(1)
 	}
