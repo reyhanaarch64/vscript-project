@@ -181,10 +181,9 @@ func TestPrintOutputStreams(t *testing.T) {
 	oldStdout, oldStderr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = stdoutWriter, stderrWriter
 	runErr := Run(`
-import std from "std:io";
-std.io.print("legacy", 1);
-std.io.print.out("explicit", "stdout");
-std.io.print.err("explicit", "stderr");
+print("legacy", 1);
+print.out("explicit", "stdout");
+print.err("explicit", "stderr");
 `, "print-streams.gts")
 	os.Stdout, os.Stderr = oldStdout, oldStderr
 	if err := stdoutWriter.Close(); err != nil {
@@ -213,9 +212,56 @@ std.io.print.err("explicit", "stderr");
 	}
 }
 
-func TestStandardModulesAreExplicitlyImported(t *testing.T) {
-	if err := Run(`print("should not be global");`, "missing-stdlib-import.gts"); err == nil {
-		t.Fatal("standard library should not be registered as global builtins")
+func TestInputReadsLinesAndReturnsNullAtEOF(t *testing.T) {
+	stdinReader, stdinWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.WriteString(stdinWriter, "hana\nbaris terakhir"); err != nil {
+		t.Fatal(err)
+	}
+	if err := stdinWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	stdoutReader, stdoutWriter, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	oldStdin, oldStdout := os.Stdin, os.Stdout
+	os.Stdin, os.Stdout = stdinReader, stdoutWriter
+	runErr := Run(`
+let first = input("nama: ");
+let second = input();
+let eof = input();
+print(first, second, eof == null);
+`, "input.gts")
+	os.Stdin, os.Stdout = oldStdin, oldStdout
+	if err := stdinReader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := stdoutWriter.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if runErr != nil {
+		t.Fatal(runErr)
+	}
+
+	output, err := io.ReadAll(stdoutReader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(output) != "nama: hana baris terakhir true\n" {
+		t.Fatalf("unexpected input output: %q", output)
+	}
+}
+
+func TestStandardModulesRemainExplicitlyImported(t *testing.T) {
+	if err := Run(`sqrt(9);`, "missing-stdlib-import.gts"); err == nil {
+		t.Fatal("math standard module should still require an explicit import")
+	}
+	if err := Run(`import std from "std:io";`, "removed-io-module.gts"); err == nil {
+		t.Fatal("output should be a core builtin, not a standard module")
 	}
 }
 

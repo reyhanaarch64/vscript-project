@@ -3,8 +3,6 @@ package engine
 func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource, bool) {
 	var exports map[string]interface{}
 	switch specifier {
-	case "std:io":
-		exports = map[string]interface{}{"io": ioModule()}
 	case "std:math":
 		exports = map[string]interface{}{"math": mathModule()}
 	case "std:fs":
@@ -19,6 +17,8 @@ func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource
 		exports = map[string]interface{}{"time": timeModule()}
 	case "std:os":
 		exports = map[string]interface{}{"os": osModule(runtime)}
+	case "std:sqlite":
+		exports = map[string]interface{}{"sqlite": sqliteModule(runtime)}
 	case "std:http":
 		exports = map[string]interface{}{
 			"HttpReq":    httpReqBuiltin,

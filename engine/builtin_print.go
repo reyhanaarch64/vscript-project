@@ -22,9 +22,3 @@ func (p printStream) call(args []interface{}) (interface{}, error) {
 	_, err := fmt.Fprintln(writer, strings.Join(parts, " "))
 	return nil, err
 }
-
-func ioModule() map[string]interface{} {
-	return map[string]interface{}{
-		"print": printStream{},
-	}
-}

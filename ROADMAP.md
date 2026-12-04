@@ -24,12 +24,13 @@ geats adalah bahasa scripting general-purpose yang diinterpretasikan. implementa
 - operator unary `!`, `+`, `-`; aritmatika `+`, `-`, `*`, `/`, `%`; equality; perbandingan; dan boolean `&&`/`||`.
 - short-circuit untuk `&&`/`||`; hasil operator tersebut boolean.
 - akses array/string dengan index, akses object dengan key, dan property `length` untuk string, array, dan object.
-- standard library di-import secara eksplisit melalui `std:*`: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
-- output terminal tersedia sebagai `std.io.print(...)` dan `std.io.print.out(...)` ke stdout, serta `std.io.print.err(...)` ke stderr.
+- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
+- input/output dasar adalah fitur inti tanpa import: `input(prompt?)` membaca stdin; `print(...)` dan `print.out(...)` menulis ke stdout; `print.err(...)` menulis ke stderr.
 - filesystem, path, JSON encode, environment variable, dan waktu tersedia masing-masing melalui `std.fs`, `std.path`, `std.json`, `std.env`, dan `std.time`.
 - HTTP client `std.HttpReq(method, url, body?, headers?)` menghasilkan object `status`, `body`, `ok`, dan `headers`.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
+- `std.sqlite` menyediakan database SQLite, parameter binding, query row ke object, dan transaksi.
 - module lokal mendukung named import/export, cache per eksekusi, deteksi siklus, dan custom `ModuleResolver`.
 - CLI dapat menjalankan file `.gts` dan menampilkan versi.
 
@@ -172,7 +173,7 @@ person.name = "hana";
 **batas implementasi saat ini:**
 
 - `FileModuleResolver` menerima path relatif (`./`, `../`) atau absolut dengan ekstensi `.gts` opsional.
-- import module lokal harus menyebut nama export secara eksplisit; namespace import lokal, default import, wildcard, re-export, dan side-effect-only import belum tersedia.
+- named import module lokal harus menyebut nama export secara eksplisit; namespace import lokal tersedia, sedangkan default import, wildcard, re-export, dan side-effect-only import belum tersedia.
 - namespace `std` hanya untuk menggabungkan standard module native; seluruh standard library harus di-import dari `std:*`.
 - import dievaluasi pada posisi statement dalam urutan source, bukan hoisted.
 - setiap import mengikat nilai export ke nama lokal. function export mempertahankan closure module; re-assignment variable scalar yang diekspor setelah binding tidak membuat live binding.
@@ -192,17 +193,18 @@ person.name = "hana";
 
 **sudah tersedia:**
 
-- [x] standard library dipisah berdasarkan tanggung jawab dan di-import secara eksplisit memakai prefix `std:*`.
-- [x] modul `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
-- [x] output stdout/stderr melalui `std.io.print`, `std.io.print.out`, dan `std.io.print.err`.
+- [x] standard library dipisah berdasarkan tanggung jawab dan di-import secara eksplisit memakai prefix `std:*`; input/output dasar tetap menjadi fitur inti.
+- [x] modul `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
+- [x] output stdout/stderr melalui `print`, `print.out`, dan `print.err` tanpa import.
+- [x] `input(prompt?)` untuk membaca stdin, prompt opsional, baris terakhir tanpa newline, dan EOF sebagai `null`.
 - [x] HTTP server `std.HttpServer(port, handler, host?)`, response string/object, bind loopback default, batas body 1 MiB, dan graceful shutdown.
-- [x] test untuk standard module dan HTTP server-client round-trip.
+- [x] test untuk input/EOF, SQLite query/parameter binding/transaksi/cleanup, standard module, dan HTTP server-client round-trip.
 - [x] `std.os` untuk menjalankan executable tanpa shell, mengakses cwd/args/platform/arch, dan mengembalikan stdout/stderr/exit code.
+- [x] `std.sqlite` dengan open/exec/query/close, parameter binding, transaksi, dan cleanup runtime.
 
 **pekerjaan:**
 
-- tambahkan akses argument program dengan API seperti `args` dan akses nama executable/file script.
-- tambahkan `readLine()` atau `stdin` dengan perilaku EOF yang jelas.
+- [x] argumen program tersedia melalui `std.os.args()` dan filename source melalui `__file`.
 - pertimbangkan `exit(code)` dan process status hanya dengan aturan cleanup yang aman dan tes CLI.
 - tinjau filesystem built-in agar error permission dibedakan dari file tidak ada; saat ini `exists`, `isFile`, dan `isDir` bisa menghasilkan `false` untuk beragam error `stat`.
 - tetapkan kebijakan path relatif: relative terhadap working directory atau directory file `.gts`; rekomendasi awal adalah working directory dan dokumentasikan.

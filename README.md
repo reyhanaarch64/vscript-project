@@ -1,6 +1,6 @@
 # geats
 
-geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, serta standard library untuk math, filesystem, json, environment variable, dan http request.
+geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, filesystem, json, environment variable, proses, SQLite, dan HTTP.
 
 ## build
 
@@ -29,29 +29,37 @@ file source geats menggunakan ekstensi `.gts`.
 ## contoh
 
 ```geats
-import std from "std:io";
-
 function greet(name) {
     return "halo, " + name;
 }
 
 let names = ["rei", "hana"];
 for i in 0..1 {
-    std.io.print(greet(names[i]));
+    print(greet(names[i]));
 }
 ```
 
 contoh lainnya tersedia di direktori [`examples`](examples).
+
+## input/output inti
+
+`input(prompt?)` membaca satu baris dari stdin tanpa perlu import. prompt opsional ditulis ke stdout tanpa newline. EOF mengembalikan `null`; baris terakhir tetap dikembalikan walau tidak diakhiri newline.
+
+```geats
+let name = input("nama: ");
+if name != null {
+    print("halo, " + name);
+}
+```
 
 ## modules
 
 module lokal dapat mengekspor variable/function, lalu nama yang dibutuhkan di-import secara eksplisit:
 
 ```geats
-import std from "std:io";
 import { add as sum } from "./math.gts";
 
-std.io.print(sum(2, 3));
+print(sum(2, 3));
 ```
 
 ```geats
@@ -65,30 +73,48 @@ path import relatif terhadap file yang meng-import; ekstensi `.gts` boleh dihila
 
 ## standard library
 
-fungsi standard library perlu di-import sebelum dipakai. module dapat digabung di namespace `std`:
+`print(...)` tersedia langsung tanpa import. `print()` dan `print.out()` menulis ke stdout; `print.err()` menulis ke stderr. standard library lainnya perlu di-import sebelum dipakai, dan module dapat digabung di namespace `std`:
 
 ```geats
-import std from "std:io";
 import std from "std:math";
 import std from "std:HttpReq";
 import std from "std:httpServer";
 
-std.io.print("hasil:", std.math.sqrt(81));
+print("hasil:", std.math.sqrt(81));
 let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
 ```
 
-module yang tersedia: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON encode melalui `std.json.encode`, environment melalui `std.env.get`, waktu melalui `std.time.now`, dan fitur proses/sistem melalui `std.os.*`.
+module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON encode melalui `std.json.encode`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, dan database SQLite melalui `std.sqlite.*`.
+
+### database SQLite
+
+`std.sqlite.open(path)` membuka atau membuat database SQLite. handle database menyediakan `exec`, `query`, `begin`, dan `close`. parameter query di-bind ke placeholder `?`; jangan menggabungkan input pengguna ke SQL.
+
+```geats
+import std from "std:sqlite";
+
+let db = std.sqlite.open("app.sqlite");
+db.exec("CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, name TEXT)");
+db.exec("INSERT INTO users (name) VALUES (?)", ["hana"]);
+let users = db.query("SELECT id, name FROM users WHERE name = ?", ["hana"]);
+
+let tx = db.begin();
+tx.exec("INSERT INTO users (name) VALUES (?)", ["rei"]);
+tx.commit();
+db.close();
+```
+
+`exec` mengembalikan `lastInsertId` dan `rowsAffected`; `query` mengembalikan array object, satu object per row. handle transaction punya `exec`, `query`, `commit`, dan `rollback`. database dan transaksi yang belum ditutup dibersihkan runtime ketika program selesai; transaksi aktif di-rollback.
 
 ### proses dan sistem operasi
 
 `std.os.run(program, args, options?)` menjalankan executable secara synchronous tanpa shell. `args` harus berupa array string; hasilnya object dengan `exitCode`, `stdout`, dan `stderr`. opsi yang tersedia adalah `cwd`. kegagalan menjalankan executable menghasilkan error, sedangkan exit code non-zero tetap dikembalikan di result.
 
 ```geats
-import std from "std:io";
 import std from "std:os";
 
 let result = std.os.run("program", ["--version"]);
-std.io.print(result.exitCode, result.stdout, result.stderr);
+print(result.exitCode, result.stdout, result.stderr);
 std.os.args();
 std.os.cwd();
 std.os.platform;
@@ -102,7 +128,6 @@ std.os.arch;
 `std.HttpServer(port, handler, host?)` memulai HTTP server secara asynchronous. host default-nya `127.0.0.1`; gunakan host lain secara eksplisit jika memang ingin menerima koneksi dari luar mesin. handler menerima object request (`method`, `path`, `rawQuery`, `query`, `headers`, `body`, `remoteAddr`) dan mengembalikan string atau response object. response object mendukung `status`, `headers`, dan `body`.
 
 ```geats
-import std from "std:io";
 import std from "std:httpServer";
 
 function home(request) {
@@ -114,7 +139,7 @@ function home(request) {
 }
 
 let server = std.HttpServer(8080, home);
-std.io.print("server jalan di http://" + server.address);
+print("server jalan di http://" + server.address);
 ```
 
 server menyediakan `address`, `port`, dan `close()`. kalau script selesai saat server masih aktif, proses tetap berjalan sampai `SIGINT`/`SIGTERM`, lalu server ditutup dengan graceful shutdown. ukuran request body dibatasi 1 MiB.

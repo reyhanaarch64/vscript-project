@@ -1,4 +1,3 @@
-import std from "std:io";
 import std from "std:json";
 
 let person = {
@@ -7,4 +6,4 @@ let person = {
     "features": ["functions", "arrays", "objects"]
 };
 
-std.io.print(std.json.encode(person));
+print(std.json.encode(person));

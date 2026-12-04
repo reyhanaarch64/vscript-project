@@ -1,0 +1,180 @@
+# spesifikasi geats
+
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.1.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+
+## 1. program dan CLI
+
+- source geats menggunakan ekstensi `.gts`.
+- CLI menjalankan program dengan `geats file.gts` atau `geats run file.gts`.
+- argumen setelah file source diteruskan ke `std.os.args()`.
+- runtime menyediakan variable `__file` berisi filename source yang sedang dieksekusi.
+- `geats --version` menampilkan versi CLI.
+- interpreter berjalan satu kali dari atas ke bawah. error yang tidak ditangani menghentikan program.
+
+## 2. lexical dan sintaks dasar
+
+- whitespace tidak signifikan untuk pemisahan statement; semicolon (`;`) opsional.
+- komentar satu baris dimulai dengan `//`.
+- identifier dimulai dengan huruf atau `_`, lalu dapat berisi huruf, digit, dan `_`.
+- string memakai tanda kutip ganda. escape yang dikenali: `\n`, `\r`, `\t`, `\\`, dan `\"`.
+- angka disimpan sebagai `float64`.
+- literal boolean adalah `true`/`false`; literal kosong adalah `null`.
+- array memakai `[]`; object memakai `{ key: value }` atau `{ "key": value }`.
+
+contoh deklarasi:
+
+```geats
+let name = "geats";
+let values = [1, 2, 3];
+let config = { enabled: true, "label": "demo" };
+
+function greet(person) {
+    return "halo, " + person;
+}
+```
+
+## 3. statement dan kontrol alur
+
+- variable dideklarasikan dengan `let name = expression`.
+- assignment hanya mendukung nama variable, misalnya `name = "baru"`. assignment ke index/property seperti `items[0] = value` dan `object.key = value` belum didukung.
+- function bernama memakai parameter positional; jumlah argumen saat dipanggil harus sama persis dengan jumlah parameter.
+- function mendukung closure, recursion, dan `return expression`. `return` tanpa expression belum didukung.
+- conditional memakai `if`, `else if`, dan `else`.
+- `while condition { ... }` mengulang selama condition truthy.
+- `for name in start..end { ... }` mengiterasi range integer inklusif. range menurun didukung. batas fractional dipotong menjadi integer.
+- `break` dan `continue` berlaku untuk loop terdekat; label loop belum ada.
+- block tidak membuat scope variable baru. function membuat environment lokal yang mewarisi closure-nya.
+- assignment ke nama yang belum ada membuat variable di environment saat ini.
+- `import` dan `export` hanya boleh berada di top-level.
+- `export` hanya mendukung deklarasi `let` dan `function`.
+- `try`/`catch`/`throw` belum tersedia.
+
+## 4. expression dan nilai
+
+tipe nilai: number, string, boolean, `null`, array, object, dan function.
+
+operator dari precedence terendah ke tertinggi:
+
+1. `||`
+2. `&&`
+3. `==`, `!=`
+4. `<`, `<=`, `>`, `>=`
+5. `+`, `-`
+6. `*`, `/`, `%`
+7. unary `!`, `+`, `-`
+8. pemanggilan function, property (`.`), dan index (`[]`)
+
+operator binary pada precedence yang sama dievaluasi dari kiri ke kanan. `&&` dan `||` short-circuit serta menghasilkan boolean.
+
+perilaku nilai:
+
+- `+` menjumlahkan angka; jika salah satu operand string, keduanya diformat dan digabung sebagai string.
+- operator aritmatika menerima angka; implementasi saat ini juga mengonversi `false` menjadi 0 dan `true` menjadi 1 untuk operasi yang meminta angka.
+- pembagian dan modulo dengan nol menghasilkan error.
+- perbandingan dua string bersifat lexicographic; perbandingan selain itu memerlukan operand numeric.
+- equality membandingkan nilai numeric, `null`, dan struktur array/object secara mendalam.
+- truthiness: `null`, `false`, angka 0, dan string kosong adalah false; nilai lain adalah true.
+- array dan string menerima index integer non-negatif. string di-index berdasarkan Unicode code point. index yang tidak valid menghasilkan `null`.
+- object di-index dengan key string; key yang tidak ada menghasilkan `null`.
+- string, array, dan object memiliki property `length` (lookup property ini tidak membedakan kapitalisasi). untuk string, length menghitung Unicode code point, bukan grapheme cluster.
+- property/key object yang tidak ada menghasilkan `null`.
+
+## 5. modules dan import
+
+module lokal mengekspor deklarasi dengan `export let` atau `export function`. declaration yang tidak diekspor private.
+
+```geats
+import { add as sum } from "./math.gts";
+import math from "./math.gts";
+
+sum(2, 3);
+math.add(2, 3);
+```
+
+import yang tersedia:
+
+- named import, termasuk alias: `import { add as sum } from "./math.gts";`
+- namespace import: `import math from "./math.gts";`
+- standard module: `import std from "std:math";`
+
+`FileModuleResolver` menerima path relatif (`./`, `../`) atau absolut. ekstensi `.gts` boleh dihilangkan. path relatif dihitung dari file yang meng-import. module di-cache berdasarkan identitas file untuk satu eksekusi program; import berulang tidak menjalankan ulang module. cyclic import menghasilkan error. import dievaluasi pada posisi statement, bukan hoisted. import mengikat nilai export saat itu; binding scalar bukan live binding.
+
+specifier `std:*` diproses oleh registry internal. beberapa standard module yang di-import dengan nama `std` digabung di namespace tersebut, misalnya `std.math` dan `std.fs`. nama export bentrok akan menghasilkan error.
+
+package manager/resolver bawaan belum tersedia. `ModuleResolver` dan `RunWithResolver` merupakan extension point untuk resolver lain; resolver custom dapat menangani specifier yang tidak didukung `FileModuleResolver`.
+
+## 6. standard library
+
+`input(...)` dan `print(...)` adalah fitur inti global, bukan bagian dari standard module. standard library lainnya harus di-import secara eksplisit.
+
+### input/output terminal
+
+- `input(prompt?)` membaca satu baris dari stdin. argumen prompt opsional diformat dan ditulis ke stdout tanpa newline sebelum pembacaan.
+- newline di akhir baris dihapus, tetapi whitespace lain dipertahankan. baris terakhir dikembalikan meskipun EOF terjadi sebelum newline; pemanggilan berikutnya pada EOF mengembalikan `null`.
+- error selain EOF saat membaca stdin dikembalikan sebagai runtime error.
+- `print(...)` dan `print.out(...)` menulis ke stdout dengan newline.
+- `print.err(...)` menulis ke stderr.
+- argumen output diformat lalu digabung dengan spasi.
+
+### `std:math`
+
+`abs`, `ceil`, `floor`, `sqrt`, `sin`, `cos`, `tan`, `min`, `max`, `clamp`, dan `lerp`.
+
+### `std:fs`
+
+`readFile`, `writeFile`, `exists`, `isFile`, `isDir`, `fileSize`, `mkdir`, `remove`, `copyFile`, `moveFile`, dan `listDir`.
+
+- `writeFile` membuat parent directory bila diperlukan.
+- `mkdir` membuat directory beserta parent.
+- `remove` menghapus path menggunakan perilaku recursive `RemoveAll`.
+- `listDir(path?)` default ke `"."` dan menghasilkan array object `{ name, dir }`.
+- `exists`, `isFile`, dan `isDir` menghasilkan `false` untuk beragam error `stat`, bukan hanya file tidak ada.
+
+### `std:path`, `std:json`, `std:env`, `std:time`
+
+- `std.path.join(...)` menggabungkan path sesuai aturan OS host.
+- `std.json.encode(value)` mengembalikan JSON string. JSON decode belum tersedia.
+- `std.env.get(name, fallback?)` membaca environment variable; jika tidak ada, mengembalikan fallback atau string kosong.
+- `std.time.now()` menghasilkan Unix timestamp dalam detik.
+
+### `std:os`
+
+- `std.os.run(program, args, options?)` menjalankan executable secara synchronous dan tanpa shell. `args` adalah array string; option yang tersedia hanya `cwd`.
+- hasil `run` adalah object `{ exitCode, stdout, stderr }`. exit code non-zero tetap menjadi result; error saat executable tidak dapat dimulai menjadi runtime error. environment proses anak diwariskan dari proses geats.
+- `std.os.cwd()` mengembalikan working directory proses.
+- `std.os.chdir(path)` mengubah working directory proses geats.
+- `std.os.args()` mengembalikan array argumen program setelah nama file source.
+- `std.os.platform` dan `std.os.arch` berisi nilai platform dan arsitektur Go host.
+
+### `std:sqlite`
+
+SQLite memakai driver pure-Go agar binary tetap bisa dibangun dengan `CGO_ENABLED=0`. `std.sqlite.open(path)` membuka atau membuat file database; `":memory:"` membuat database in-memory.
+
+- database handle menyediakan `exec(query, params?)`, `query(query, params?)`, `begin()`, dan `close()`.
+- parameter query di-bind secara positional dengan placeholder SQLite `?`. parameter yang didukung: `null`, boolean, angka, dan string. array/object tidak otomatis di-serialize; gunakan `std.json.encode()` jika ingin menyimpan JSON.
+- `exec` menghasilkan object `lastInsertId` dan `rowsAffected`.
+- `query` menghasilkan array object; nama kolom menjadi key. SQLite `NULL`, angka, dan text menjadi tipe Geats yang sesuai; integer SQLite dikonversi ke number `float64`, sehingga integer yang sangat besar dapat kehilangan presisi. nilai BLOB dikembalikan sebagai base64 string.
+- `begin()` menghasilkan transaction handle dengan `exec`, `query`, `commit`, dan `rollback`. gunakan transaction handle untuk semua query/exec selama transaksi aktif; operasi melalui database handle saat transaksi aktif menghasilkan error.
+- satu database handle hanya mendukung satu transaksi aktif. transaksi yang belum di-commit/rollback otomatis di-rollback saat runtime menutup database.
+- database yang belum ditutup eksplisit otomatis ditutup saat program selesai, termasuk saat program berakhir dengan error.
+
+### HTTP: `std:HttpReq`, `std:httpServer`, `std:http`
+
+`std:HttpReq` menyediakan `std.HttpReq(method, url, body?, headers?)`. body array/object dikirim sebagai JSON; body lain diformat sebagai teks. hasilnya object dengan `status`, `body`, `ok`, dan `headers`. timeout client adalah 60 detik.
+
+`std:httpServer` menyediakan `std.HttpServer(port, handler, host?)`. host default adalah `127.0.0.1`; port 0 meminta port ephemeral. handle server memiliki `address`, `port`, dan `close()`. server menangani request sampai ditutup atau proses menerima `SIGINT`/`SIGTERM`.
+
+handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `headers`, `body`, dan `remoteAddr`. ukuran request body maksimum 1 MiB. handler dapat mengembalikan string, object response dengan `status`/`headers`/`body`, atau `null`.
+
+`std:http` menggabungkan export `HttpReq` dan `HttpServer`.
+
+## 7. batasan yang belum diimplementasikan
+
+- package manager, package registry, lockfile, dan namespace import package bawaan.
+- JSON decode.
+- assignment/mutasi langsung ke elemen array atau property object.
+- iterasi langsung array/object; `for` hanya range numerik.
+- lambda/function expression, default argument, dan variadic parameter.
+- block scope lexical, class, exception handling, static type system, dan concurrency syntax.
+- API akses stdin selain `input()`, CLI `exit(code)`, REPL, formatter, linter, debugger, dan test runner geats.
+- pengaturan permission/sandbox untuk filesystem, proses, dan HTTP.

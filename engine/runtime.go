@@ -1,12 +1,14 @@
 package engine
 
 import (
+	"bufio"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 )
 
 type ModuleSource struct {
@@ -65,6 +67,10 @@ type moduleRuntime struct {
 	stack       []string
 	servers     []*httpServerValue
 	programArgs []string
+	resourceMu  sync.Mutex
+	sqliteDBs   []*sqliteDBValue
+	inputReader *bufio.Reader
+	inputMu     sync.Mutex
 }
 
 func Run(source, filename string) (err error) {
@@ -103,19 +109,22 @@ func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, ar
 	if err != nil {
 		return err
 	}
-	env := NewEnv(nil)
-	env.Define("__file", filename)
 	runtime := &moduleRuntime{
 		resolver:    resolver,
 		cache:       map[string]map[string]interface{}{},
 		loading:     map[string]bool{},
 		programArgs: append([]string(nil), args...),
+		inputReader: bufio.NewReader(os.Stdin),
 	}
+	env := newProgramEnv(filename, runtime)
 	_, err = runtime.executeProgram(program, filename, env)
 	if err == nil {
 		err = runtime.waitForServers()
 	}
 	if closeErr := runtime.closeServers(); err == nil && closeErr != nil {
+		err = closeErr
+	}
+	if closeErr := runtime.closeSQLiteDatabases(); err == nil && closeErr != nil {
 		err = closeErr
 	}
 	return err
@@ -131,6 +140,14 @@ func parseProgram(source, filename string) (*Program, error) {
 		return nil, fmt.Errorf("%s: %w", filename, err)
 	}
 	return program, nil
+}
+
+func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
+	env := NewEnv(nil)
+	env.Define("__file", filename)
+	env.Define("print", printStream{})
+	env.Define("input", inputBuiltin(runtime))
+	return env
 }
 
 func (r *moduleRuntime) executeProgram(program *Program, filename string, env *Env) (map[string]interface{}, error) {
@@ -261,8 +278,7 @@ func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]i
 	if err != nil {
 		return nil, err
 	}
-	env := NewEnv(nil)
-	env.Define("__file", module.Path)
+	env := newProgramEnv(module.Path, r)
 	exports, err := r.executeProgram(program, module.Path, env)
 	if err != nil {
 		return nil, err
@@ -701,6 +717,10 @@ func property(v interface{}, name string) interface{} {
 			return printStream{stderr: true}
 		}
 	case *httpServerValue:
+		return x.property(name)
+	case *sqliteDBValue:
+		return x.property(name)
+	case *sqliteTxValue:
 		return x.property(name)
 	case map[string]interface{}:
 		if value, ok := x[name]; ok {

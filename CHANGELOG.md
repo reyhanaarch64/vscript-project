@@ -10,4 +10,7 @@
 - mewajibkan import eksplisit untuk standard library melalui namespace `std`
 - menambahkan standard HTTP client/server dan memisahkan standard library per tanggung jawab
 - menambahkan `std:os` untuk eksekusi proses tanpa shell dan informasi proses/platform
+- menambahkan `std:sqlite` untuk database SQLite, parameter binding, query, dan transaksi
+- menjadikan `input()` builtin inti untuk membaca stdin dengan EOF sebagai `null`
+- menjadikan `print()`, `print.out()`, dan `print.err()` builtin inti tanpa import `std:io`
 - membangun CLI tanpa CGO atau library native
