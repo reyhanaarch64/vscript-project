@@ -1,6 +1,9 @@
-let message = "ditulis oleh geats";
-writeFile("output/message.txt", message);
+import std from "std:fs";
+import std from "std:io";
 
-if exists("output/message.txt") {
-    print(readFile("output/message.txt"));
+let message = "ditulis oleh geats";
+std.fs.writeFile("output/message.txt", message);
+
+if std.fs.exists("output/message.txt") {
+    std.io.print(std.fs.readFile("output/message.txt"));
 }

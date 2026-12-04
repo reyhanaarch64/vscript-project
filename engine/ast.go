@@ -76,8 +76,9 @@ type ImportBinding struct {
 }
 
 type ImportStmt struct {
-	Bindings []ImportBinding
-	Source   string
+	Bindings  []ImportBinding
+	Namespace string
+	Source    string
 }
 
 func (ImportStmt) stmtNode() {}

@@ -95,6 +95,16 @@ func (p *Parser) letStmt() (Stmt, error) {
 }
 
 func (p *Parser) importStmt() (Stmt, error) {
+	if p.check(TokenIdent) && p.peekKind(1) == TokenIdent && p.tokens[p.pos+1].Text == "from" {
+		namespace := p.advance().Text
+		p.advance()
+		source, err := p.consume(TokenString, "path module")
+		if err != nil {
+			return nil, err
+		}
+		p.optional(TokenSemicolon)
+		return ImportStmt{Namespace: namespace, Source: source.Text}, nil
+	}
 	if _, err := p.consume(TokenLeftBrace, "{"); err != nil {
 		return nil, err
 	}

@@ -1,0 +1,365 @@
+package engine
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+const maxHTTPServerRequestBody = 1 << 20
+
+type httpServerValue struct {
+	server    *http.Server
+	listener  net.Listener
+	done      chan struct{}
+	mu        sync.RWMutex
+	serveErr  error
+	closeOnce sync.Once
+	closeErr  error
+}
+
+func httpReqBuiltin(a []interface{}) (interface{}, error) {
+	if len(a) < 2 {
+		return nil, fmt.Errorf("std.HttpReq(method, url, body?, headers?) membutuhkan minimal 2 argumen")
+	}
+	method := strings.ToUpper(formatValue(a[0]))
+	url := formatValue(a[1])
+	var bodyBytes []byte
+	contentType := ""
+	if len(a) > 2 && a[2] != nil {
+		switch a[2].(type) {
+		case map[string]interface{}, []interface{}:
+			encoded, err := json.Marshal(a[2])
+			if err != nil {
+				return nil, err
+			}
+			bodyBytes, contentType = encoded, "application/json"
+		default:
+			bodyBytes = []byte(formatValue(a[2]))
+		}
+	}
+	req, err := http.NewRequest(method, url, bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "geats/0.1.0")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if len(a) > 3 {
+		headers, ok := a[3].(map[string]interface{})
+		if !ok {
+			return nil, fmt.Errorf("headers HttpReq harus berupa object")
+		}
+		for key, value := range headers {
+			req.Header.Set(key, formatValue(value))
+		}
+	}
+	if bodyBytes != nil && req.Header.Get("Content-Type") == "" && method != http.MethodGet && method != http.MethodHead {
+		req.Header.Set("Content-Type", "application/octet-stream")
+	}
+	res, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		return nil, err
+	}
+	headers := make(map[string]interface{}, len(res.Header))
+	for key, values := range res.Header {
+		if len(values) > 0 {
+			headers[strings.ToLower(key)] = values[0]
+		}
+	}
+	return map[string]interface{}{
+		"status":  float64(res.StatusCode),
+		"body":    string(body),
+		"ok":      res.StatusCode >= 200 && res.StatusCode < 300,
+		"headers": headers,
+	}, nil
+}
+
+func httpServerBuiltin(runtime *moduleRuntime) func([]interface{}) (interface{}, error) {
+	return func(args []interface{}) (interface{}, error) {
+		if len(args) < 2 || len(args) > 3 {
+			return nil, fmt.Errorf("std.HttpServer(port, handler, host?) membutuhkan 2 atau 3 argumen")
+		}
+		portValue, err := numericValue(args[0])
+		if err != nil || portValue < 0 || portValue > 65535 || portValue != float64(int(portValue)) {
+			return nil, fmt.Errorf("port HttpServer harus integer antara 0 dan 65535")
+		}
+		switch args[1].(type) {
+		case *Function, func([]interface{}) (interface{}, error):
+		default:
+			return nil, fmt.Errorf("handler HttpServer harus berupa function")
+		}
+		host := "127.0.0.1"
+		if len(args) == 3 {
+			host = formatValue(args[2])
+			if host == "" {
+				return nil, fmt.Errorf("host HttpServer tidak boleh kosong")
+			}
+		}
+		listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(int(portValue))))
+		if err != nil {
+			return nil, fmt.Errorf("gagal membuka HttpServer di %s: %w", net.JoinHostPort(host, strconv.Itoa(int(portValue))), err)
+		}
+		state := &httpServerValue{
+			listener: listener,
+			done:     make(chan struct{}),
+		}
+		var handlerMu sync.Mutex
+		state.server = &http.Server{
+			Handler:           scriptHTTPHandler(args[1], &handlerMu),
+			ReadHeaderTimeout: 10 * time.Second,
+			ReadTimeout:       30 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			MaxHeaderBytes:    1 << 20,
+		}
+		runtime.servers = append(runtime.servers, state)
+		go func() {
+			err := state.server.Serve(listener)
+			state.mu.Lock()
+			state.serveErr = err
+			state.mu.Unlock()
+			close(state.done)
+		}()
+		return state, nil
+	}
+}
+
+func scriptHTTPHandler(handler interface{}, handlerMu *sync.Mutex) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(io.LimitReader(r.Body, maxHTTPServerRequestBody+1))
+		if err != nil {
+			http.Error(w, "gagal membaca request body", http.StatusBadRequest)
+			return
+		}
+		if len(body) > maxHTTPServerRequestBody {
+			http.Error(w, "request body terlalu besar", http.StatusRequestEntityTooLarge)
+			return
+		}
+
+		request := map[string]interface{}{
+			"method":     r.Method,
+			"path":       r.URL.Path,
+			"rawQuery":   r.URL.RawQuery,
+			"query":      firstQueryValues(r.URL.Query()),
+			"headers":    firstHeaderValues(r.Header),
+			"body":       string(body),
+			"remoteAddr": r.RemoteAddr,
+		}
+		handlerMu.Lock()
+		result, callErr := invokeHTTPHandler(handler, request)
+		handlerMu.Unlock()
+		if callErr != nil {
+			fmt.Fprintf(os.Stderr, "geats: HttpServer handler error: %v\n", callErr)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		response, responseErr := normalizeHTTPResponse(result)
+		if responseErr != nil {
+			fmt.Fprintf(os.Stderr, "geats: HttpServer response error: %v\n", responseErr)
+			http.Error(w, "internal server error", http.StatusInternalServerError)
+			return
+		}
+		for key, value := range response.headers {
+			w.Header().Set(key, value)
+		}
+		if w.Header().Get("Content-Type") == "" {
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		}
+		w.WriteHeader(response.status)
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, response.body)
+		}
+	})
+}
+
+func invokeHTTPHandler(handler interface{}, request map[string]interface{}) (result interface{}, err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			result = nil
+			err = fmt.Errorf("panic saat menjalankan handler: %v", recovered)
+		}
+	}()
+	return callValue(handler, []interface{}{request})
+}
+
+type normalizedHTTPResponse struct {
+	status  int
+	body    string
+	headers map[string]string
+}
+
+func normalizeHTTPResponse(value interface{}) (normalizedHTTPResponse, error) {
+	response := normalizedHTTPResponse{
+		status:  http.StatusOK,
+		headers: map[string]string{},
+	}
+	switch result := value.(type) {
+	case string:
+		response.body = result
+	case map[string]interface{}:
+		if status, ok := result["status"]; ok {
+			n, err := numericValue(status)
+			if err != nil || n != float64(int(n)) || n < 100 || n > 599 {
+				return normalizedHTTPResponse{}, fmt.Errorf("status response harus integer antara 100 dan 599")
+			}
+			response.status = int(n)
+		}
+		if body, ok := result["body"]; ok && body != nil {
+			response.body = formatValue(body)
+		}
+		if headers, ok := result["headers"]; ok {
+			values, ok := headers.(map[string]interface{})
+			if !ok {
+				return normalizedHTTPResponse{}, fmt.Errorf("headers response harus berupa object")
+			}
+			for key, value := range values {
+				response.headers[key] = formatValue(value)
+			}
+		}
+	case nil:
+	default:
+		return normalizedHTTPResponse{}, fmt.Errorf("handler harus mengembalikan string, object response, atau null")
+	}
+	return response, nil
+}
+
+func firstQueryValues(values map[string][]string) map[string]interface{} {
+	out := make(map[string]interface{}, len(values))
+	for key, items := range values {
+		if len(items) > 0 {
+			out[key] = items[0]
+		}
+	}
+	return out
+}
+
+func firstHeaderValues(headers http.Header) map[string]interface{} {
+	out := make(map[string]interface{}, len(headers))
+	for key, values := range headers {
+		if len(values) > 0 {
+			out[strings.ToLower(key)] = values[0]
+		}
+	}
+	return out
+}
+
+func (s *httpServerValue) property(name string) interface{} {
+	switch name {
+	case "address":
+		return s.listener.Addr().String()
+	case "port":
+		_, port, err := net.SplitHostPort(s.listener.Addr().String())
+		if err != nil {
+			return nil
+		}
+		value, _ := strconv.Atoi(port)
+		return float64(value)
+	case "close":
+		return func(args []interface{}) (interface{}, error) {
+			if len(args) != 0 {
+				return nil, fmt.Errorf("server.close() tidak menerima argumen")
+			}
+			return nil, s.Close()
+		}
+	default:
+		return nil
+	}
+}
+
+func (s *httpServerValue) Close() error {
+	s.closeOnce.Do(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		s.closeErr = s.server.Shutdown(ctx)
+		if s.closeErr != nil {
+			_ = s.server.Close()
+		}
+		<-s.done
+		s.mu.RLock()
+		serveErr := s.serveErr
+		s.mu.RUnlock()
+		if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) && s.closeErr == nil {
+			s.closeErr = serveErr
+		}
+	})
+	return s.closeErr
+}
+
+func (s *httpServerValue) isRunning() bool {
+	select {
+	case <-s.done:
+		return false
+	default:
+		return true
+	}
+}
+
+func (s *httpServerValue) unexpectedServeError() error {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.serveErr != nil && !errors.Is(s.serveErr, http.ErrServerClosed) {
+		return s.serveErr
+	}
+	return nil
+}
+
+func (r *moduleRuntime) waitForServers() error {
+	var active []*httpServerValue
+	for _, server := range r.servers {
+		if server.isRunning() {
+			active = append(active, server)
+		}
+	}
+	if len(active) == 0 {
+		return nil
+	}
+
+	allDone := make(chan struct{})
+	go func() {
+		for _, server := range active {
+			<-server.done
+		}
+		close(allDone)
+	}()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	select {
+	case <-ctx.Done():
+		return r.closeServers()
+	case <-allDone:
+		for _, server := range active {
+			if err := server.unexpectedServeError(); err != nil {
+				return fmt.Errorf("HttpServer berhenti: %w", err)
+			}
+		}
+		return nil
+	}
+}
+
+func (r *moduleRuntime) closeServers() error {
+	var errs []error
+	for i := len(r.servers) - 1; i >= 0; i-- {
+		if err := r.servers[i].Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}

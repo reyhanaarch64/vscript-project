@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"math"
+	"sync"
 )
 
 type ReturnSignal struct{ Value interface{} }
@@ -14,30 +15,48 @@ type Function struct {
 }
 
 type Env struct {
+	mu     sync.RWMutex
 	values map[string]interface{}
 	parent *Env
 }
 
-func NewEnv(parent *Env) *Env                    { return &Env{values: map[string]interface{}{}, parent: parent} }
-func (e *Env) Define(name string, v interface{}) { e.values[name] = v }
+func NewEnv(parent *Env) *Env { return &Env{values: map[string]interface{}{}, parent: parent} }
+func (e *Env) Define(name string, v interface{}) {
+	e.mu.Lock()
+	e.values[name] = v
+	e.mu.Unlock()
+}
 func (e *Env) Get(name string) (interface{}, bool) {
+	e.mu.RLock()
 	if v, ok := e.values[name]; ok {
+		e.mu.RUnlock()
 		return v, true
 	}
+	e.mu.RUnlock()
 	if e.parent != nil {
 		return e.parent.Get(name)
 	}
 	return nil, false
 }
 func (e *Env) Set(name string, v interface{}) bool {
+	e.mu.Lock()
 	if _, ok := e.values[name]; ok {
 		e.values[name] = v
+		e.mu.Unlock()
 		return true
 	}
+	e.mu.Unlock()
 	if e.parent != nil {
 		return e.parent.Set(name, v)
 	}
 	return false
+}
+
+func (e *Env) HasLocal(name string) bool {
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	_, ok := e.values[name]
+	return ok
 }
 
 func numericValue(v interface{}) (float64, error) {

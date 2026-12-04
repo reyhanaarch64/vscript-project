@@ -1,22 +1,19 @@
 package engine
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"math"
-	"net/http"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"time"
 )
 
 type ModuleSource struct {
-	ID     string
-	Path   string
-	Source string
+	ID            string
+	Path          string
+	Source        string
+	NativeExports map[string]interface{}
 }
 
 // ModuleResolver resolves an import relative to its importer.
@@ -66,6 +63,7 @@ type moduleRuntime struct {
 	cache    map[string]map[string]interface{}
 	loading  map[string]bool
 	stack    []string
+	servers  []*httpServerValue
 }
 
 func Run(source, filename string) (err error) {
@@ -96,7 +94,6 @@ func RunWithResolver(source, filename string, resolver ModuleResolver) (err erro
 		return err
 	}
 	env := NewEnv(nil)
-	registerBuiltins(env)
 	env.Define("__file", filename)
 	runtime := &moduleRuntime{
 		resolver: resolver,
@@ -104,6 +101,12 @@ func RunWithResolver(source, filename string, resolver ModuleResolver) (err erro
 		loading:  map[string]bool{},
 	}
 	_, err = runtime.executeProgram(program, filename, env)
+	if err == nil {
+		err = runtime.waitForServers()
+	}
+	if closeErr := runtime.closeServers(); err == nil && closeErr != nil {
+		err = closeErr
+	}
 	return err
 }
 
@@ -128,6 +131,33 @@ func (r *moduleRuntime) executeProgram(program *Program, filename string, env *E
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", filename, err)
 			}
+			if s.Namespace != "" {
+				if strings.HasPrefix(s.Source, "std:") {
+					if existing, ok := env.Get(s.Namespace); ok {
+						namespace, ok := existing.(map[string]interface{})
+						if !ok {
+							return nil, fmt.Errorf("%s: %q sudah ada dan bukan namespace module", filename, s.Namespace)
+						}
+						for name := range moduleExports {
+							if _, exists := namespace[name]; exists {
+								return nil, fmt.Errorf("%s: nama std.%s di-import lebih dari sekali", filename, name)
+							}
+						}
+						for name, value := range moduleExports {
+							namespace[name] = value
+						}
+						continue
+					}
+				} else if _, exists := env.Get(s.Namespace); exists {
+					return nil, fmt.Errorf("%s: namespace import %q sudah dideklarasikan", filename, s.Namespace)
+				}
+				namespace := make(map[string]interface{}, len(moduleExports))
+				for name, value := range moduleExports {
+					namespace[name] = value
+				}
+				env.Define(s.Namespace, namespace)
+				continue
+			}
 			bindings := make(map[string]interface{}, len(s.Bindings))
 			for _, binding := range s.Bindings {
 				value, ok := moduleExports[binding.Exported]
@@ -137,7 +167,7 @@ func (r *moduleRuntime) executeProgram(program *Program, filename string, env *E
 				if _, exists := bindings[binding.Local]; exists {
 					return nil, fmt.Errorf("%s: nama import %q digunakan lebih dari sekali", filename, binding.Local)
 				}
-				if _, exists := env.values[binding.Local]; exists {
+				if env.HasLocal(binding.Local) {
 					return nil, fmt.Errorf("%s: nama import %q sudah dideklarasikan", filename, binding.Local)
 				}
 				bindings[binding.Local] = value
@@ -183,7 +213,11 @@ func exportedDeclarationName(stmt Stmt) (string, error) {
 }
 
 func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]interface{}, error) {
-	module, err := r.resolver.Resolve(importerPath, specifier)
+	module, ok := builtinModuleSource(specifier, r)
+	var err error
+	if !ok {
+		module, err = r.resolver.Resolve(importerPath, specifier)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -192,6 +226,10 @@ func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]i
 	}
 	if exports, ok := r.cache[module.ID]; ok {
 		return exports, nil
+	}
+	if module.NativeExports != nil {
+		r.cache[module.ID] = module.NativeExports
+		return module.NativeExports, nil
 	}
 	if r.loading[module.ID] {
 		chain := append(append([]string{}, r.stack...), module.ID)
@@ -213,7 +251,6 @@ func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]i
 		return nil, err
 	}
 	env := NewEnv(nil)
-	registerBuiltins(env)
 	env.Define("__file", module.Path)
 	exports, err := r.executeProgram(program, module.Path, env)
 	if err != nil {
@@ -599,6 +636,10 @@ func evalCall(e CallExpr, env *Env) (interface{}, error) {
 		}
 		args[i] = v
 	}
+	return callValue(callee, args)
+}
+
+func callValue(callee interface{}, args []interface{}) (interface{}, error) {
 	switch fn := callee.(type) {
 	case func([]interface{}) (interface{}, error):
 		return fn(args)
@@ -648,6 +689,8 @@ func property(v interface{}, name string) interface{} {
 		case "err":
 			return printStream{stderr: true}
 		}
+	case *httpServerValue:
+		return x.property(name)
 	case map[string]interface{}:
 		if value, ok := x[name]; ok {
 			return value
@@ -686,266 +729,6 @@ func indexValue(v, index interface{}) interface{} {
 	return nil
 }
 
-func registerBuiltins(env *Env) {
-	env.Define("clamp", func(a []interface{}) (interface{}, error) {
-		if len(a) < 3 {
-			return nil, fmt.Errorf("clamp(value, min, max) membutuhkan 3 argumen")
-		}
-		v, err := numericValue(a[0])
-		if err != nil {
-			return nil, err
-		}
-		lo, err := numericValue(a[1])
-		if err != nil {
-			return nil, err
-		}
-		hi, err := numericValue(a[2])
-		if err != nil {
-			return nil, err
-		}
-		if v < lo {
-			return lo, nil
-		}
-		if v > hi {
-			return hi, nil
-		}
-		return v, nil
-	})
-	env.Define("lerp", func(a []interface{}) (interface{}, error) {
-		if len(a) < 3 {
-			return nil, fmt.Errorf("lerp(a, b, t) membutuhkan 3 argumen")
-		}
-		start, err := numericValue(a[0])
-		if err != nil {
-			return nil, err
-		}
-		end, err := numericValue(a[1])
-		if err != nil {
-			return nil, err
-		}
-		t, err := numericValue(a[2])
-		if err != nil {
-			return nil, err
-		}
-		return start + (end-start)*t, nil
-	})
-	env.Define("env", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("env(name, fallback?) membutuhkan nama")
-		}
-		name := formatValue(a[0])
-		value, ok := os.LookupEnv(name)
-		if ok {
-			return value, nil
-		}
-		if len(a) > 1 {
-			return formatValue(a[1]), nil
-		}
-		return "", nil
-	})
-	env.Define("print", printStream{})
-	env.Define("sin", unaryNumberBuiltin(math.Sin))
-	env.Define("cos", unaryNumberBuiltin(math.Cos))
-	env.Define("tan", unaryNumberBuiltin(math.Tan))
-	env.Define("abs", unaryNumberBuiltin(math.Abs))
-	env.Define("floor", unaryNumberBuiltin(math.Floor))
-	env.Define("ceil", unaryNumberBuiltin(math.Ceil))
-	env.Define("sqrt", unaryNumberBuiltin(math.Sqrt))
-	env.Define("min", func(a []interface{}) (interface{}, error) {
-		if len(a) == 0 {
-			return nil, fmt.Errorf("min() membutuhkan minimal 1 argumen")
-		}
-		m, err := numericValue(a[0])
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range a[1:] {
-			n, err := numericValue(v)
-			if err != nil {
-				return nil, err
-			}
-			if n < m {
-				m = n
-			}
-		}
-		return m, nil
-	})
-	env.Define("max", func(a []interface{}) (interface{}, error) {
-		if len(a) == 0 {
-			return nil, fmt.Errorf("max() membutuhkan minimal 1 argumen")
-		}
-		m, err := numericValue(a[0])
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range a[1:] {
-			n, err := numericValue(v)
-			if err != nil {
-				return nil, err
-			}
-			if n > m {
-				m = n
-			}
-		}
-		return m, nil
-	})
-	env.Define("readFile", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("readFile(path) membutuhkan path")
-		}
-		b, e := os.ReadFile(formatValue(a[0]))
-		if e != nil {
-			return nil, e
-		}
-		return string(b), nil
-	})
-	env.Define("writeFile", func(a []interface{}) (interface{}, error) {
-		if len(a) < 2 {
-			return nil, fmt.Errorf("writeFile(path, data) membutuhkan 2 argumen")
-		}
-		p := formatValue(a[0])
-		dir := filepath.Dir(p)
-		if dir != "." {
-			if e := os.MkdirAll(dir, 0755); e != nil {
-				return nil, e
-			}
-		}
-		return nil, os.WriteFile(p, []byte(formatValue(a[1])), 0644)
-	})
-	env.Define("exists", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return false, fmt.Errorf("exists(path) membutuhkan path")
-		}
-		_, e := os.Stat(formatValue(a[0]))
-		return e == nil, nil
-	})
-	env.Define("isFile", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return false, fmt.Errorf("isFile(path) membutuhkan path")
-		}
-		st, e := os.Stat(formatValue(a[0]))
-		if e != nil {
-			return false, nil
-		}
-		return !st.IsDir(), nil
-	})
-	env.Define("isDir", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return false, fmt.Errorf("isDir(path) membutuhkan path")
-		}
-		st, e := os.Stat(formatValue(a[0]))
-		if e != nil {
-			return false, nil
-		}
-		return st.IsDir(), nil
-	})
-	env.Define("fileSize", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("fileSize(path) membutuhkan path")
-		}
-		st, e := os.Stat(formatValue(a[0]))
-		if e != nil {
-			return nil, e
-		}
-		return float64(st.Size()), nil
-	})
-	env.Define("mkdir", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("mkdir(path) membutuhkan path")
-		}
-		return nil, os.MkdirAll(formatValue(a[0]), 0755)
-	})
-	env.Define("remove", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("remove(path) membutuhkan path")
-		}
-		return nil, os.RemoveAll(formatValue(a[0]))
-	})
-	env.Define("copyFile", func(a []interface{}) (interface{}, error) {
-		if len(a) < 2 {
-			return nil, fmt.Errorf("copyFile(src, dst) membutuhkan 2 argumen")
-		}
-		src, dst := formatValue(a[0]), formatValue(a[1])
-		b, e := os.ReadFile(src)
-		if e != nil {
-			return nil, e
-		}
-		dir := filepath.Dir(dst)
-		if dir != "." {
-			if e = os.MkdirAll(dir, 0755); e != nil {
-				return nil, e
-			}
-		}
-		return nil, os.WriteFile(dst, b, 0644)
-	})
-	env.Define("moveFile", func(a []interface{}) (interface{}, error) {
-		if len(a) < 2 {
-			return nil, fmt.Errorf("moveFile(src, dst) membutuhkan 2 argumen")
-		}
-		dir := filepath.Dir(formatValue(a[1]))
-		if dir != "." {
-			if e := os.MkdirAll(dir, 0755); e != nil {
-				return nil, e
-			}
-		}
-		return nil, os.Rename(formatValue(a[0]), formatValue(a[1]))
-	})
-	env.Define("listDir", func(a []interface{}) (interface{}, error) {
-		path := "."
-		if len(a) > 0 {
-			path = formatValue(a[0])
-		}
-		entries, e := os.ReadDir(path)
-		if e != nil {
-			return nil, e
-		}
-		out := make([]interface{}, len(entries))
-		for i, entry := range entries {
-			out[i] = map[string]interface{}{"name": entry.Name(), "dir": entry.IsDir()}
-		}
-		return out, nil
-	})
-	env.Define("pathJoin", func(a []interface{}) (interface{}, error) {
-		parts := make([]string, len(a))
-		for i, v := range a {
-			parts[i] = formatValue(v)
-		}
-		if len(parts) == 0 {
-			return ".", nil
-		}
-		return filepath.Join(parts...), nil
-	})
-	env.Define("json", func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("json(value) membutuhkan value")
-		}
-		b, e := json.Marshal(a[0])
-		if e != nil {
-			return nil, e
-		}
-		return string(b), nil
-	})
-	env.Define("HttpReq", httpReq)
-	env.Define("now", func(a []interface{}) (interface{}, error) { return time.Now().Unix(), nil })
-}
-
-type printStream struct {
-	stderr bool
-}
-
-func (p printStream) call(args []interface{}) (interface{}, error) {
-	parts := make([]string, len(args))
-	for i, value := range args {
-		parts[i] = formatValue(value)
-	}
-	writer := os.Stdout
-	if p.stderr {
-		writer = os.Stderr
-	}
-	_, err := fmt.Fprintln(writer, strings.Join(parts, " "))
-	return nil, err
-}
-
 func valuesEqual(a, b interface{}) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -968,78 +751,4 @@ func isNumeric(v interface{}) bool {
 	default:
 		return false
 	}
-}
-
-func unaryNumberBuiltin(fn func(float64) float64) func([]interface{}) (interface{}, error) {
-	return func(a []interface{}) (interface{}, error) {
-		if len(a) < 1 {
-			return nil, fmt.Errorf("fungsi membutuhkan 1 argumen")
-		}
-		n, err := numericValue(a[0])
-		if err != nil {
-			return nil, err
-		}
-		return fn(n), nil
-	}
-}
-
-func httpReq(a []interface{}) (interface{}, error) {
-	if len(a) < 2 {
-		return nil, fmt.Errorf("HttpReq(method, url, body?, headers?) membutuhkan minimal 2 argumen")
-	}
-	method := strings.ToUpper(formatValue(a[0]))
-	url := formatValue(a[1])
-	var bodyBytes []byte
-	contentType := ""
-	if len(a) > 2 && a[2] != nil {
-		switch a[2].(type) {
-		case map[string]interface{}, []interface{}:
-			b, e := json.Marshal(a[2])
-			if e != nil {
-				return nil, e
-			}
-			bodyBytes, contentType = b, "application/json"
-		default:
-			bodyBytes = []byte(formatValue(a[2]))
-		}
-	}
-	req, e := http.NewRequest(method, url, bytes.NewReader(bodyBytes))
-	if e != nil {
-		return nil, e
-	}
-	req.Header.Set("User-Agent", "geats/0.1.0")
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	if len(a) > 3 {
-		if headers, ok := a[3].(map[string]interface{}); ok {
-			for key, value := range headers {
-				req.Header.Set(key, formatValue(value))
-			}
-		}
-	}
-	if bodyBytes != nil && req.Header.Get("Content-Type") == "" && method != "GET" && method != "HEAD" {
-		req.Header.Set("Content-Type", "application/octet-stream")
-	}
-	res, e := (&http.Client{Timeout: 60 * time.Second}).Do(req)
-	if e != nil {
-		return nil, e
-	}
-	defer res.Body.Close()
-	buf := new(bytes.Buffer)
-	if _, e = buf.ReadFrom(res.Body); e != nil {
-		return nil, e
-	}
-	headers := map[string]interface{}{}
-	for k, values := range res.Header {
-		if len(values) > 0 {
-			headers[strings.ToLower(k)] = values[0]
-		}
-	}
-	return map[string]interface{}{
-		"status":  float64(res.StatusCode),
-		"body":    buf.String(),
-		"ok":      res.StatusCode >= 200 && res.StatusCode < 300,
-		"headers": headers,
-	}, nil
 }

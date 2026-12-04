@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -22,21 +23,24 @@ let source = %q;
 let copy = %q;
 let moved = %q;
 let root = %q;
-mkdir(pathJoin(root, "nested"));
-writeFile(source, "geats");
-copyFile(source, copy);
-moveFile(copy, moved);
+import std from "std:fs";
+import std from "std:path";
+import std from "std:json";
+std.fs.mkdir(std.path.join(root, "nested"));
+std.fs.writeFile(source, "geats");
+std.fs.copyFile(source, copy);
+std.fs.moveFile(copy, moved);
 let result = {
-    "exists": exists(source),
-    "file": isFile(source),
-    "dir": isDir(root),
-    "size": fileSize(source),
-    "contents": readFile(moved),
-    "entries": listDir(root).length
+    "exists": std.fs.exists(source),
+    "file": std.fs.isFile(source),
+    "dir": std.fs.isDir(root),
+    "size": std.fs.fileSize(source),
+    "contents": std.fs.readFile(moved),
+    "entries": std.fs.listDir(root).length
 };
-writeFile(%q, json(result));
-remove(source);
-remove(moved);
+std.fs.writeFile(%q, std.json.encode(result));
+std.fs.remove(source);
+std.fs.remove(moved);
 `, source, copy, moved, root, resultPath)
 
 	if err := Run(program, "filesystem.gts"); err != nil {
@@ -59,8 +63,7 @@ remove(moved);
 
 func TestMathEnvironmentAndJSONBuiltins(t *testing.T) {
 	t.Setenv("GEATS_TEST_VALUE", "from-env")
-	env := NewEnv(nil)
-	registerBuiltins(env)
+	mathLib := mathModule()
 
 	tests := []struct {
 		name string
@@ -78,12 +81,10 @@ func TestMathEnvironmentAndJSONBuiltins(t *testing.T) {
 		{"tan", []interface{}{0.0}, 0.0},
 		{"min", []interface{}{3.0, 1.0, 2.0}, 1.0},
 		{"max", []interface{}{3.0, 1.0, 2.0}, 3.0},
-		{"env", []interface{}{"GEATS_TEST_VALUE"}, "from-env"},
-		{"env", []interface{}{"GEATS_MISSING_VALUE", "fallback"}, "fallback"},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			fn := env.values[test.name].(func([]interface{}) (interface{}, error))
+			fn := mathLib[test.name].(func([]interface{}) (interface{}, error))
 			got, err := fn(test.args)
 			if err != nil {
 				t.Fatal(err)
@@ -94,13 +95,21 @@ func TestMathEnvironmentAndJSONBuiltins(t *testing.T) {
 		})
 	}
 
-	jsonFn := env.values["json"].(func([]interface{}) (interface{}, error))
+	envFn := environmentModule()["get"].(func([]interface{}) (interface{}, error))
+	if got, err := envFn([]interface{}{"GEATS_TEST_VALUE"}); err != nil || got != "from-env" {
+		t.Fatalf("env builtin got %#v, err=%v", got, err)
+	}
+	if got, err := envFn([]interface{}{"GEATS_MISSING_VALUE", "fallback"}); err != nil || got != "fallback" {
+		t.Fatalf("env fallback got %#v, err=%v", got, err)
+	}
+
+	jsonFn := jsonModule()["encode"].(func([]interface{}) (interface{}, error))
 	got, err := jsonFn([]interface{}{map[string]interface{}{"n": 2.0}})
 	if err != nil || got != `{"n":2}` {
 		t.Fatalf("json builtin got %#v, err=%v", got, err)
 	}
 
-	nowFn := env.values["now"].(func([]interface{}) (interface{}, error))
+	nowFn := timeModule()["now"].(func([]interface{}) (interface{}, error))
 	now, err := nowFn(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -109,7 +118,7 @@ func TestMathEnvironmentAndJSONBuiltins(t *testing.T) {
 		t.Fatalf("unexpected now() result: %#v", now)
 	}
 
-	minFn := env.values["min"].(func([]interface{}) (interface{}, error))
+	minFn := mathLib["min"].(func([]interface{}) (interface{}, error))
 	if _, err := minFn([]interface{}{"not-a-number"}); err == nil {
 		t.Fatal("min should reject nonnumeric input")
 	}
@@ -140,7 +149,7 @@ func TestHTTPBuiltin(t *testing.T) {
 	}))
 	defer server.Close()
 
-	response, err := httpReq([]interface{}{
+	response, err := httpReqBuiltin([]interface{}{
 		"POST",
 		server.URL,
 		map[string]interface{}{"name": "geats"},
@@ -172,9 +181,10 @@ func TestPrintOutputStreams(t *testing.T) {
 	oldStdout, oldStderr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = stdoutWriter, stderrWriter
 	runErr := Run(`
-print("legacy", 1);
-print.out("explicit", "stdout");
-print.err("explicit", "stderr");
+import std from "std:io";
+std.io.print("legacy", 1);
+std.io.print.out("explicit", "stdout");
+std.io.print.err("explicit", "stderr");
 `, "print-streams.gts")
 	os.Stdout, os.Stderr = oldStdout, oldStderr
 	if err := stdoutWriter.Close(); err != nil {
@@ -200,5 +210,71 @@ print.err("explicit", "stderr");
 	}
 	if string(stderr) != "explicit stderr\n" {
 		t.Fatalf("unexpected stderr: %q", stderr)
+	}
+}
+
+func TestStandardModulesAreExplicitlyImported(t *testing.T) {
+	if err := Run(`print("should not be global");`, "missing-stdlib-import.gts"); err == nil {
+		t.Fatal("standard library should not be registered as global builtins")
+	}
+}
+
+func TestHTTPServerAndClientRoundTrip(t *testing.T) {
+	resultPath := filepath.Join(t.TempDir(), "response.json")
+	source := fmt.Sprintf(`
+import std from "std:HttpReq";
+import std from "std:httpServer";
+import std from "std:fs";
+import std from "std:json";
+function handler(request) {
+    return {
+        "status": 201,
+        "headers": { "x-geats": "local" },
+        "body": request.method + " " + request.path + " " + request.query["name"]
+    };
+}
+let server = std.HttpServer(0, handler);
+let response = std.HttpReq("GET", "http://" + server.address + "/hello?name=geats");
+let address = server.address;
+let port = server.port;
+server.close();
+std.fs.writeFile(%q, std.json.encode({
+    "address": address,
+    "port": port,
+    "status": response.status,
+    "body": response.body,
+    "header": response.headers["x-geats"]
+}));
+`, resultPath)
+
+	if err := Run(source, "http-server-test.gts"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(resultPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result map[string]interface{}
+	if err := json.Unmarshal(got, &result); err != nil {
+		t.Fatal(err)
+	}
+	address, ok := result["address"].(string)
+	if !ok || !strings.HasPrefix(address, "127.0.0.1:") {
+		t.Fatalf("server should bind loopback by default, got %#v", result["address"])
+	}
+	if result["port"] == float64(0) || result["status"] != float64(http.StatusCreated) ||
+		result["body"] != "GET /hello geats" || result["header"] != "local" {
+		t.Fatalf("unexpected request/response round trip: %#v", result)
+	}
+}
+
+func TestHTTPServerValidatesPortAndResponse(t *testing.T) {
+	runtime := &moduleRuntime{}
+	createServer := httpServerBuiltin(runtime)
+	if _, err := createServer([]interface{}{-1.0, &Function{}}); err == nil {
+		t.Fatal("server should reject invalid port")
+	}
+	if _, err := normalizeHTTPResponse(map[string]interface{}{"status": "invalid"}); err == nil {
+		t.Fatal("server should reject invalid response status")
 	}
 }

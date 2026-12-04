@@ -11,6 +11,8 @@ import (
 func TestRunGeneralPurposeProgram(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "result.json")
 	source := fmt.Sprintf(`
+import std from "std:fs";
+import std from "std:json";
 function sum(values) {
     let total = 0;
     for i in 0..2 {
@@ -19,7 +21,7 @@ function sum(values) {
     return total;
 }
 let result = { "sum": sum([2, 3, 5]), "ready": true };
-writeFile(%q, json(result));
+std.fs.writeFile(%q, std.json.encode(result));
 `, output)
 
 	if err := Run(source, "example.gts"); err != nil {
@@ -43,6 +45,8 @@ func TestVideoIsAnOrdinaryIdentifier(t *testing.T) {
 func TestLanguageExpressionsFunctionsAndControlFlow(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "result.json")
 	source := fmt.Sprintf(`
+import std from "std:fs";
+import std from "std:json";
 function factorial(n) {
     if n <= 1 { return 1; }
     return n * factorial(n - 1);
@@ -104,7 +108,7 @@ let result = {
     "nestedTotal": nestedTotal,
     "branch": branch
 };
-writeFile(%q, json(result));
+std.fs.writeFile(%q, std.json.encode(result));
 `, output)
 
 	if err := Run(source, "language-features.gts"); err != nil {
@@ -136,12 +140,14 @@ func TestInvalidNumericOperandsReturnErrors(t *testing.T) {
 		`let result = "text" - 1;`,
 		`let result = 1 < "2";`,
 		`for i in "not-a-number"..2 { print(i); }`,
-		`let result = sqrt("not-a-number");`,
 		`let result = missingName;`,
 		`let result = 1 / 0;`,
 	} {
 		if err := Run(source, "invalid-number.gts"); err == nil {
 			t.Errorf("expected a numeric type error for %q", source)
+		}
+		if err := Run(`import std from "std:math"; let result = std.math.sqrt("not-a-number");`, "invalid-number.gts"); err == nil {
+			t.Fatal("expected sqrt to reject nonnumeric input")
 		}
 	}
 }
@@ -161,13 +167,15 @@ func TestRunErrorsIncludeSourceFilename(t *testing.T) {
 func TestStringOrderingAndInvalidIndexes(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "result.json")
 	source := fmt.Sprintf(`
+import std from "std:fs";
+import std from "std:json";
 let values = ["first", "second"];
 let result = {
     "ordered": "alpha" < "beta",
     "badIndex": values["not-a-number"],
     "fractionalIndex": values[0.5]
 };
-writeFile(%q, json(result));
+std.fs.writeFile(%q, std.json.encode(result));
 `, output)
 	if err := Run(source, "string-and-index.gts"); err != nil {
 		t.Fatal(err)

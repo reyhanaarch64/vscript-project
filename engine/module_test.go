@@ -27,6 +27,8 @@ export function next() {
 }
 `
 	main := fmt.Sprintf(`
+	import std from "std:fs";
+	import std from "std:json";
 import { add as sum, next } from "./math";
 import { next as nextAgain } from "./math.gts";
 let result = {
@@ -34,7 +36,7 @@ let result = {
     "first": next(),
     "second": nextAgain()
 };
-writeFile(%q, json(result));
+std.fs.writeFile(%q, std.json.encode(result));
 `, resultPath)
 
 	if err := os.WriteFile(modulePath, []byte(module), 0600); err != nil {
@@ -54,7 +56,7 @@ writeFile(%q, json(result));
 	if string(got) != want {
 		t.Fatalf("got %s, want %s", got, want)
 	}
-	if err := Run(`import { add } from "./math"; print(privateValue);`, mainPath); err == nil ||
+	if err := Run(`import { add } from "./math"; let value = privateValue;`, mainPath); err == nil ||
 		!strings.Contains(err.Error(), `variabel "privateValue" tidak ditemukan`) {
 		t.Fatalf("private module value should not be visible to importer, got %v", err)
 	}
@@ -67,7 +69,7 @@ func TestNestedImportsResolveFromImporterDirectory(t *testing.T) {
 	helperPath := filepath.Join(dir, "modules", "sub", "helper.gts")
 	resultPath := filepath.Join(dir, "result.txt")
 	for path, source := range map[string]string{
-		mainPath:  fmt.Sprintf("import { message } from \"./modules/entry\"; writeFile(%q, message);", resultPath),
+		mainPath:  fmt.Sprintf("import std from \"std:fs\"; import { message } from \"./modules/entry\"; std.fs.writeFile(%q, message);", resultPath),
 		entryPath: `import { greeting } from "./sub/helper.gts"; export let message = greeting("geats");`,
 		helperPath: `export function greeting(name) {
     return "halo " + name;
@@ -218,7 +220,7 @@ func TestRunWithCustomModuleResolver(t *testing.T) {
 			Source: `export function value() { return 42; }`,
 		},
 	}
-	source := fmt.Sprintf(`import { value } from "std:sample"; writeFile(%q, value());`, resultPath)
+	source := fmt.Sprintf(`import std from "std:fs"; import { value } from "std:sample"; std.fs.writeFile(%q, value());`, resultPath)
 	if err := RunWithResolver(source, "main.gts", resolver); err != nil {
 		t.Fatal(err)
 	}

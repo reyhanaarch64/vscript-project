@@ -29,13 +29,15 @@ file source geats menggunakan ekstensi `.gts`.
 ## contoh
 
 ```geats
+import std from "std:io";
+
 function greet(name) {
     return "halo, " + name;
 }
 
 let names = ["rei", "hana"];
 for i in 0..1 {
-    print(greet(names[i]));
+    std.io.print(greet(names[i]));
 }
 ```
 
@@ -46,9 +48,10 @@ contoh lainnya tersedia di direktori [`examples`](examples).
 module lokal dapat mengekspor variable/function, lalu nama yang dibutuhkan di-import secara eksplisit:
 
 ```geats
+import std from "std:io";
 import { add as sum } from "./math.gts";
 
-print(sum(2, 3));
+std.io.print(sum(2, 3));
 ```
 
 ```geats
@@ -60,11 +63,40 @@ export function add(a, b) {
 
 path import relatif terhadap file yang meng-import; ekstensi `.gts` boleh dihilangkan. module dijalankan sekali per program dan hasil export-nya di-cache. nama yang tidak di-export bersifat private. import non-relative seperti nama package belum didukung; package manager/registry direncanakan terpisah. runtime menyediakan `ModuleResolver` agar kelak strategi resolusi package dapat ditambahkan tanpa mengubah syntax atau evaluator utama.
 
-## built-in
+## standard library
 
-- math: `abs`, `ceil`, `floor`, `sqrt`, `sin`, `cos`, `tan`, `min`, `max`, `clamp`, `lerp`
-- data: `json(value)`
-- filesystem: `readFile`, `writeFile`, `exists`, `isFile`, `isDir`, `fileSize`, `mkdir`, `remove`, `copyFile`, `moveFile`, `listDir`, `pathJoin`
-- system: `env`, `now`
-- http: `HttpReq(method, url, body?, headers?)`
-- output: `print()` dan `print.out()` ke stdout; `print.err()` ke stderr
+fungsi standard library perlu di-import sebelum dipakai. module dapat digabung di namespace `std`:
+
+```geats
+import std from "std:io";
+import std from "std:math";
+import std from "std:HttpReq";
+import std from "std:httpServer";
+
+std.io.print("hasil:", std.math.sqrt(81));
+let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
+```
+
+module yang tersedia: `std:io`, `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON encode melalui `std.json.encode`, environment melalui `std.env.get`, dan waktu melalui `std.time.now`.
+
+### server HTTP lokal
+
+`std.HttpServer(port, handler, host?)` memulai HTTP server secara asynchronous. host default-nya `127.0.0.1`; gunakan host lain secara eksplisit jika memang ingin menerima koneksi dari luar mesin. handler menerima object request (`method`, `path`, `rawQuery`, `query`, `headers`, `body`, `remoteAddr`) dan mengembalikan string atau response object. response object mendukung `status`, `headers`, dan `body`.
+
+```geats
+import std from "std:io";
+import std from "std:httpServer";
+
+function home(request) {
+    return {
+        "status": 200,
+        "headers": { "content-type": "text/plain" },
+        "body": "halo dari " + request.path
+    };
+}
+
+let server = std.HttpServer(8080, home);
+std.io.print("server jalan di http://" + server.address);
+```
+
+server menyediakan `address`, `port`, dan `close()`. kalau script selesai saat server masih aktif, proses tetap berjalan sampai `SIGINT`/`SIGTERM`, lalu server ditutup dengan graceful shutdown. ukuran request body dibatasi 1 MiB.
