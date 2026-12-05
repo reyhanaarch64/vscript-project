@@ -238,7 +238,7 @@ func formatSourcePosition(position SourcePosition) string {
 	return fmt.Sprintf("%s:%d:%d", position.Filename, position.Line, position.Column)
 }
 
-func callStackValue(stack []CallFrame) []interface{} {
+func callStackValue(stack []CallFrame) *geatsArray {
 	out := make([]interface{}, len(stack))
 	for i, frame := range stack {
 		file, line, column := frame.CallSite.Filename, frame.CallSite.Line, frame.CallSite.Column
@@ -265,11 +265,11 @@ func callStackValue(stack []CallFrame) []interface{} {
 			"location": location,
 		}
 	}
-	return out
+	return newGeatsArray(out)
 }
 
 func callStackFromValue(value interface{}) []CallFrame {
-	items, ok := value.([]interface{})
+	items, ok := arrayValues(value)
 	if !ok {
 		return nil
 	}

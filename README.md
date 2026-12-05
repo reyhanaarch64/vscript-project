@@ -60,6 +60,24 @@ person.active = true;
 
 array hanya menerima index integer non-negatif yang sudah ada; index invalid menghasilkan error dan tidak memperpanjang array. object bisa ditambah atau diperbarui lewat property maupun index. mutation terlihat melalui semua alias ke object/array yang sama.
 
+helper collection tersedia sebagai builtin global:
+
+```geats
+let items = [1, 2];
+let alias = items;
+push(items, 3);              // memutasi array; hasilnya panjang baru
+let last = pop(alias);       // memutasi alias yang sama; array kosong menghasilkan null
+let first = slice(items, 0, 1); // shallow copy; end eksklusif
+let text = join(items, "-");  // separator opsional; default-nya koma
+
+let person = { "name": "rei", "active": true };
+let names = keys(person);       // key alfabetis
+let entries = values(person);   // urutan nilai sesuai keys()
+let hasName = hasKey(person, "name");
+```
+
+`contains(array, value)` membandingkan nilai secara mendalam. `slice` mendukung index negatif dari akhir dan men-clamp batas ke panjang array; jika end sebelum start, hasilnya array kosong.
+
 ## input/output inti
 
 `input(prompt?)` membaca satu baris dari stdin tanpa perlu import. prompt opsional ditulis ke stdout tanpa newline. EOF mengembalikan `null`; baris terakhir tetap dikembalikan walau tidak diakhiri newline.

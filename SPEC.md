@@ -97,10 +97,15 @@ perilaku nilai:
 - equality membandingkan nilai numeric, `null`, dan struktur array/object secara mendalam.
 - truthiness: `null`, `false`, angka 0, dan string kosong adalah false; nilai lain adalah true.
 - array dan string menerima index integer non-negatif. string di-index berdasarkan Unicode code point. index yang tidak valid saat membaca menghasilkan `null`.
+- collection helpers adalah builtin global dan tidak membutuhkan import.
 - object di-index dengan key; key yang tidak ada menghasilkan `null`.
 - assignment ke array hanya bisa mengganti elemen yang sudah ada. index harus berupa number integer non-negatif; index fractional, negatif, bukan angka, atau di luar batas menghasilkan error. assignment tidak memperpanjang array.
 - assignment ke object menambah key baru atau mengganti nilai key yang ada. property notation (`object.name`) dan index notation (`object[key]`) sama-sama didukung; nilai index object diformat menjadi key string, konsisten dengan pembacaan object.
 - mutation nested mengubah array/object yang sama, sehingga alias variable dan function yang menerima collection melihat perubahan tersebut. target mutation harus berupa variable atau rangkaian property/index yang berawal dari variable; pemanggilan function, literal, dan scalar bukan target assignment.
+- `push(array, value)` menambahkan elemen ke array yang sama dan mengembalikan panjang baru. `pop(array)` menghapus dan mengembalikan elemen terakhir; array kosong menghasilkan `null`.
+- `contains(array, value)` menguji equality mendalam. `join(array, separator?)` menggabungkan nilai yang diformat; separator default adalah koma.
+- `slice(array, start, end?)` menghasilkan shallow copy dengan batas akhir eksklusif. index negatif dihitung dari akhir array, batas di-clamp ke panjang array, dan `end` sebelum `start` menghasilkan array kosong.
+- `keys(object)` dan `values(object)` menghasilkan array dalam urutan key alfabetis yang sama. `hasKey(object, key)` mengecek key setelah diformat menjadi string, sama seperti akses object dengan index.
 - property/index assignment hanya berlaku untuk object dan array; string, server handle, database handle, dan nilai lain tidak dapat dimutasi lewat assignment.
 - string, array, dan object memiliki property `length` (lookup property ini tidak membedakan kapitalisasi). untuk string, length menghitung Unicode code point, bukan grapheme cluster.
 - property/key object yang tidak ada menghasilkan `null`.

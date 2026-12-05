@@ -99,7 +99,11 @@ func (db *sqliteDBValue) property(name string) interface{} {
 			if len(db.transactions) > 0 {
 				return nil, fmt.Errorf("use the transaction handle while a transaction is active")
 			}
-			return sqliteQueryRows(db.conn, query, params)
+			rows, err := sqliteQueryRows(db.conn, query, params)
+			if err != nil {
+				return nil, err
+			}
+			return newGeatsArray(rows), nil
 		}
 	case "begin":
 		return func(args []interface{}) (interface{}, error) {
@@ -216,7 +220,11 @@ func (tx *sqliteTxValue) property(name string) interface{} {
 			if tx.done {
 				return nil, fmt.Errorf("SQLite transaction has already completed")
 			}
-			return sqliteQueryRows(tx.tx, query, params)
+			rows, err := sqliteQueryRows(tx.tx, query, params)
+			if err != nil {
+				return nil, err
+			}
+			return newGeatsArray(rows), nil
 		}
 	case "commit":
 		return func(args []interface{}) (interface{}, error) {
@@ -269,7 +277,7 @@ func sqliteStatementArgs(operation string, args []interface{}) (string, []interf
 	if len(args) == 1 {
 		return query, nil, nil
 	}
-	values, ok := args[1].([]interface{})
+	values, ok := arrayValues(args[1])
 	if !ok {
 		return "", nil, fmt.Errorf("SQLite query parameters must be an array")
 	}

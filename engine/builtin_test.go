@@ -170,6 +170,32 @@ func TestHTTPBuiltin(t *testing.T) {
 	}
 }
 
+func TestHTTPBuiltinEncodesGeatsArrayAsJSON(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read request body: %v", err)
+			return
+		}
+		if got := string(body); got != `["geats",2]` {
+			t.Errorf("request body = %q, want JSON array", got)
+		}
+		if got := r.Header.Get("Content-Type"); got != "application/json" {
+			t.Errorf("content type = %q, want application/json", got)
+		}
+	}))
+	defer server.Close()
+
+	_, err := httpReqBuiltin([]interface{}{
+		"POST",
+		server.URL,
+		newGeatsArray([]interface{}{"geats", 2.0}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPrintOutputStreams(t *testing.T) {
 	stdoutReader, stdoutWriter, err := os.Pipe()
 	if err != nil {

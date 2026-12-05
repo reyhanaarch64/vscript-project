@@ -20,4 +20,5 @@
 - menambahkan `try`/`catch`/`throw` serta `finally` opsional untuk error runtime/library synchronous
 - menambahkan stack trace function per execution context, diagnostik HTTP callback asynchronous dengan kode/lokasi, dan pelaporan cleanup error tanpa menghilangkan error utama
 - menyelesaikan kontrak semantik scope, assignment, dan range; menolak batas range/parameter HTTP non-finite atau di luar rentang integer runtime
+- menambahkan builtin collection `push`, `pop`, `contains`, `join`, `slice`, `keys`, `values`, dan `hasKey`
 - membangun CLI tanpa CGO atau library native

@@ -173,6 +173,9 @@ func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
 	env.Define("__file", filename)
 	env.Define("print", printStream{})
 	env.Define("input", inputBuiltin(runtime))
+	for name, builtin := range collectionBuiltins() {
+		env.Define(name, builtin)
+	}
 	return env
 }
 
@@ -553,6 +556,20 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 			return err
 		}
 		switch object := object.(type) {
+		case *geatsArray:
+			if object == nil {
+				return fmt.Errorf("cannot assign an index on a null array")
+			}
+			position, err := arrayAssignmentIndex(index, len(*object))
+			if err != nil {
+				return err
+			}
+			value, err := eval(valueExpr, env)
+			if err != nil {
+				return err
+			}
+			(*object)[position] = value
+			return nil
 		case []interface{}:
 			position, err := arrayAssignmentIndex(index, len(object))
 			if err != nil {
@@ -677,7 +694,7 @@ func eval(expr Expr, env *Env) (interface{}, error) {
 			}
 			out[i] = v
 		}
-		return out, nil
+		return newGeatsArray(out), nil
 	case ObjectExpr:
 		out := make(map[string]interface{}, len(e.Entries))
 		for _, entry := range e.Entries {
@@ -966,6 +983,10 @@ func property(v interface{}, name string) interface{} {
 		if strings.EqualFold(name, "length") {
 			return float64(len(x))
 		}
+	case *geatsArray:
+		if x != nil && strings.EqualFold(name, "length") {
+			return float64(len(*x))
+		}
 	case []interface{}:
 		if strings.EqualFold(name, "length") {
 			return float64(len(x))
@@ -980,6 +1001,14 @@ func property(v interface{}, name string) interface{} {
 
 func indexValue(v, index interface{}) interface{} {
 	switch x := v.(type) {
+	case *geatsArray:
+		if x == nil {
+			return nil
+		}
+		n, err := numericValue(index)
+		if err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0 && math.Trunc(n) == n && n < float64(len(*x)) {
+			return (*x)[int(n)]
+		}
 	case []interface{}:
 		n, err := numericValue(index)
 		if err == nil && !math.IsNaN(n) && !math.IsInf(n, 0) && n >= 0 && math.Trunc(n) == n && n < float64(len(x)) {

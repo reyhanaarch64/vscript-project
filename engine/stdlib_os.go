@@ -36,7 +36,7 @@ func osModule(runtimeState *moduleRuntime) map[string]interface{} {
 			for i, arg := range runtimeState.programArgs {
 				values[i] = arg
 			}
-			return values, nil
+			return newGeatsArray(values), nil
 		},
 		"platform": runtime.GOOS,
 		"arch":     runtime.GOARCH,
@@ -51,7 +51,7 @@ func osRunBuiltin(args []interface{}) (interface{}, error) {
 	if !ok || program == "" {
 		return nil, fmt.Errorf("std.os.run() program must be a non-empty string")
 	}
-	programArgs, ok := args[1].([]interface{})
+	programArgs, ok := arrayValues(args[1])
 	if !ok {
 		return nil, fmt.Errorf("std.os.run() args must be an array of strings")
 	}

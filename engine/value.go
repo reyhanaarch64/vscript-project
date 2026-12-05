@@ -3,6 +3,7 @@ package engine
 import (
 	"fmt"
 	"math"
+	"strings"
 	"sync"
 )
 
@@ -17,6 +18,27 @@ type Function struct {
 	Body     *BlockStmt
 	Closure  *Env
 	Position SourcePosition
+}
+
+type geatsArray []interface{}
+
+func newGeatsArray(values []interface{}) *geatsArray {
+	array := geatsArray(values)
+	return &array
+}
+
+func arrayValues(value interface{}) ([]interface{}, bool) {
+	switch array := value.(type) {
+	case *geatsArray:
+		if array == nil {
+			return nil, false
+		}
+		return []interface{}(*array), true
+	case []interface{}:
+		return array, true
+	default:
+		return nil, false
+	}
 }
 
 type Env struct {
@@ -113,13 +135,33 @@ func truth(v interface{}) bool {
 		return x != 0
 	case string:
 		return x != ""
+	case *geatsArray:
+		return x != nil
 	}
 	return true
 }
 func formatValue(v interface{}) string {
+	return formatValueWithArrays(v, make(map[*geatsArray]bool))
+}
+
+func formatValueWithArrays(v interface{}, seen map[*geatsArray]bool) string {
 	switch x := v.(type) {
 	case string:
 		return x
+	case *geatsArray:
+		if x == nil {
+			return "null"
+		}
+		if seen[x] {
+			return "[...]"
+		}
+		seen[x] = true
+		defer delete(seen, x)
+		parts := make([]string, len(*x))
+		for i, value := range *x {
+			parts[i] = formatValueWithArrays(value, seen)
+		}
+		return "[" + strings.Join(parts, " ") + "]"
 	case float64:
 		if math.Trunc(x) == x {
 			return fmt.Sprintf("%.0f", x)

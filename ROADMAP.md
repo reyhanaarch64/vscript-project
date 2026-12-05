@@ -11,7 +11,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | tahap | status | ringkasan |
 |---|---|---|
 | 0. kontrak semantik | selesai | scope, assignment variable, range fractional, diagnostik, dan batas konversi angka sudah ditetapkan, didokumentasikan, dan dites. |
-| 1. collection | sebagian | mutation array/object selesai; helper collection dan iterasi belum tersedia. |
+| 1. collection | selesai | mutasi, helper array, dan utility object tersedia dengan perilaku alias/order yang terdokumentasi. |
 | 2. iterasi dan library data | belum dimulai | iterasi collection dan JSON decode belum tersedia. |
 | 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
@@ -34,6 +34,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 ### tersedia
 
 - tipe nilai: number (`float64` di runtime), string, boolean, `null`, array, dan object.
+- array menyediakan `push`, `pop`, `contains`, `join`, dan `slice`; object menyediakan `keys`, `values`, dan `hasKey`.
 - deklarasi variable memakai `let`, assignment variable, dan function declaration bernama.
 - function memiliki parameter positional dengan jumlah argumen yang harus sama persis, closure, recursion, dan `return`.
 - `if`/`else if`/`else`, `for` dengan range integer inklusif, `while`, `break`, dan `continue`.
@@ -96,10 +97,10 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 
 - [x] tambahkan assignment array dan object: `items[index] = value` dan `user.name = value`.
 - [x] dukung nested assignment seperti `data.user.tags[0] = "go"` dengan validasi target assignment.
-- tambahkan built-in array dasar: `push`, `pop`, `contains`, `join`, dan `slice` atau method equivalent; tetapkan apakah fungsi mengubah array atau mengembalikan array baru.
-- tambahkan utilities object: `keys`, `values`, dan `hasKey`.
+- [x] tambahkan built-in array `push`, `pop`, `contains`, `join`, dan `slice` dengan kontrak mutasi dan return value yang terdokumentasi.
+- [x] tambahkan utilities object `keys`, `values`, dan `hasKey`.
 - [x] tetapkan aturan mutation: index array harus integer non-negatif dan menunjuk elemen yang sudah ada; index invalid menghasilkan error. object dapat menambah atau mengganti key. index invalid saat membaca tetap menghasilkan `null`.
-- pertahankan urutan array; untuk object, jangan menjanjikan urutan iterasi key kecuali runtime memang menjaminnya.
+- [x] pertahankan urutan array; `keys` dan `values` menghasilkan urutan alfabetis key yang deterministik.
 
 **rekomendasi API awal:**
 
@@ -116,7 +117,8 @@ person.name = "hana";
 
 - [x] parser membedakan assignment variable dan assignment target index/property.
 - [x] tes mencakup nested collection, index invalid, property tak ada, aliasing dua variable ke array yang sama, mutasi dari function, dan target assignment invalid.
-- [x] dokumentasi menjelaskan perilaku mutasi dan aliasing collection.
+- [x] tes mencakup mutasi lewat alias/function, array kosong, kesetaraan nested, boundary `slice`, dan validasi argumen.
+- [x] dokumentasi menjelaskan perilaku mutasi, aliasing, dan urutan hasil object utility.
 
 ### tahap 2: iterasi collection dan library data
 

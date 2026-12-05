@@ -41,7 +41,7 @@ func httpReqBuiltin(a []interface{}) (interface{}, error) {
 	contentType := ""
 	if len(a) > 2 && a[2] != nil {
 		switch a[2].(type) {
-		case map[string]interface{}, []interface{}:
+		case map[string]interface{}, []interface{}, *geatsArray:
 			encoded, err := json.Marshal(a[2])
 			if err != nil {
 				return nil, err

@@ -122,7 +122,7 @@ func filesystemModule() map[string]interface{} {
 			for i, entry := range entries {
 				out[i] = map[string]interface{}{"name": entry.Name(), "dir": entry.IsDir()}
 			}
-			return out, nil
+			return newGeatsArray(out), nil
 		},
 	}
 }
