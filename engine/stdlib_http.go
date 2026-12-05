@@ -32,7 +32,7 @@ type httpServerValue struct {
 
 func httpReqBuiltin(a []interface{}) (interface{}, error) {
 	if len(a) < 2 {
-		return nil, fmt.Errorf("std.HttpReq(method, url, body?, headers?) membutuhkan minimal 2 argumen")
+		return nil, fmt.Errorf("std.HttpReq(method, url, body?, headers?) requires at least 2 arguments")
 	}
 	method := strings.ToUpper(formatValue(a[0]))
 	url := formatValue(a[1])
@@ -61,7 +61,7 @@ func httpReqBuiltin(a []interface{}) (interface{}, error) {
 	if len(a) > 3 {
 		headers, ok := a[3].(map[string]interface{})
 		if !ok {
-			return nil, fmt.Errorf("headers HttpReq harus berupa object")
+			return nil, fmt.Errorf("std.HttpReq headers must be an object")
 		}
 		for key, value := range headers {
 			req.Header.Set(key, formatValue(value))
@@ -96,27 +96,27 @@ func httpReqBuiltin(a []interface{}) (interface{}, error) {
 func httpServerBuiltin(runtime *moduleRuntime) func([]interface{}) (interface{}, error) {
 	return func(args []interface{}) (interface{}, error) {
 		if len(args) < 2 || len(args) > 3 {
-			return nil, fmt.Errorf("std.HttpServer(port, handler, host?) membutuhkan 2 atau 3 argumen")
+			return nil, fmt.Errorf("std.HttpServer(port, handler, host?) requires 2 or 3 arguments")
 		}
 		portValue, err := numericValue(args[0])
 		if err != nil || portValue < 0 || portValue > 65535 || portValue != float64(int(portValue)) {
-			return nil, fmt.Errorf("port HttpServer harus integer antara 0 dan 65535")
+			return nil, fmt.Errorf("std.HttpServer port must be an integer between 0 and 65535")
 		}
 		switch args[1].(type) {
 		case *Function, func([]interface{}) (interface{}, error):
 		default:
-			return nil, fmt.Errorf("handler HttpServer harus berupa function")
+			return nil, fmt.Errorf("std.HttpServer handler must be a function")
 		}
 		host := "127.0.0.1"
 		if len(args) == 3 {
 			host = formatValue(args[2])
 			if host == "" {
-				return nil, fmt.Errorf("host HttpServer tidak boleh kosong")
+				return nil, fmt.Errorf("std.HttpServer host must not be empty")
 			}
 		}
 		listener, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(int(portValue))))
 		if err != nil {
-			return nil, fmt.Errorf("gagal membuka HttpServer di %s: %w", net.JoinHostPort(host, strconv.Itoa(int(portValue))), err)
+			return nil, fmt.Errorf("failed to start HTTP server at %s: %w", net.JoinHostPort(host, strconv.Itoa(int(portValue))), err)
 		}
 		state := &httpServerValue{
 			listener: listener,
@@ -146,11 +146,11 @@ func scriptHTTPHandler(handler interface{}, handlerMu *sync.Mutex) http.Handler 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, maxHTTPServerRequestBody+1))
 		if err != nil {
-			http.Error(w, "gagal membaca request body", http.StatusBadRequest)
+			http.Error(w, "failed to read request body", http.StatusBadRequest)
 			return
 		}
 		if len(body) > maxHTTPServerRequestBody {
-			http.Error(w, "request body terlalu besar", http.StatusRequestEntityTooLarge)
+			http.Error(w, "request body is too large", http.StatusRequestEntityTooLarge)
 			return
 		}
 
@@ -167,12 +167,14 @@ func scriptHTTPHandler(handler interface{}, handlerMu *sync.Mutex) http.Handler 
 		result, callErr := invokeHTTPHandler(handler, request)
 		handlerMu.Unlock()
 		if callErr != nil {
+			callErr = libraryCallError(callErr)
 			fmt.Fprintf(os.Stderr, "geats: HttpServer handler error: %v\n", callErr)
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		response, responseErr := normalizeHTTPResponse(result)
 		if responseErr != nil {
+			responseErr = libraryCallError(responseErr)
 			fmt.Fprintf(os.Stderr, "geats: HttpServer response error: %v\n", responseErr)
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
@@ -194,7 +196,7 @@ func invokeHTTPHandler(handler interface{}, request map[string]interface{}) (res
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = nil
-			err = fmt.Errorf("panic saat menjalankan handler: %v", recovered)
+			err = fmt.Errorf("panic while running HTTP handler: %v", recovered)
 		}
 	}()
 	return callValue(handler, []interface{}{request})
@@ -218,7 +220,7 @@ func normalizeHTTPResponse(value interface{}) (normalizedHTTPResponse, error) {
 		if status, ok := result["status"]; ok {
 			n, err := numericValue(status)
 			if err != nil || n != float64(int(n)) || n < 100 || n > 599 {
-				return normalizedHTTPResponse{}, fmt.Errorf("status response harus integer antara 100 dan 599")
+				return normalizedHTTPResponse{}, fmt.Errorf("response status must be an integer between 100 and 599")
 			}
 			response.status = int(n)
 		}
@@ -228,7 +230,7 @@ func normalizeHTTPResponse(value interface{}) (normalizedHTTPResponse, error) {
 		if headers, ok := result["headers"]; ok {
 			values, ok := headers.(map[string]interface{})
 			if !ok {
-				return normalizedHTTPResponse{}, fmt.Errorf("headers response harus berupa object")
+				return normalizedHTTPResponse{}, fmt.Errorf("response headers must be an object")
 			}
 			for key, value := range values {
 				response.headers[key] = formatValue(value)
@@ -236,7 +238,7 @@ func normalizeHTTPResponse(value interface{}) (normalizedHTTPResponse, error) {
 		}
 	case nil:
 	default:
-		return normalizedHTTPResponse{}, fmt.Errorf("handler harus mengembalikan string, object response, atau null")
+		return normalizedHTTPResponse{}, fmt.Errorf("HTTP handler must return a string, response object, or null")
 	}
 	return response, nil
 }
@@ -275,7 +277,7 @@ func (s *httpServerValue) property(name string) interface{} {
 	case "close":
 		return func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("server.close() tidak menerima argumen")
+				return nil, fmt.Errorf("server.close() does not accept arguments")
 			}
 			return nil, s.Close()
 		}
@@ -347,7 +349,7 @@ func (r *moduleRuntime) waitForServers() error {
 	case <-allDone:
 		for _, server := range active {
 			if err := server.unexpectedServeError(); err != nil {
-				return fmt.Errorf("HttpServer berhenti: %w", err)
+				return fmt.Errorf("HTTP server stopped: %w", err)
 			}
 		}
 		return nil

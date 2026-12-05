@@ -8,8 +8,21 @@ dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.1.0.
 - CLI menjalankan program dengan `geats file.gts` atau `geats run file.gts`.
 - argumen setelah file source diteruskan ke `std.os.args()`.
 - runtime menyediakan variable `__file` berisi filename source yang sedang dieksekusi.
+- `geats --help` dan `geats -h` menampilkan panduan CLI dalam bahasa inggris.
 - `geats --version` menampilkan versi CLI.
-- interpreter berjalan satu kali dari atas ke bawah. error yang tidak ditangani menghentikan program.
+- error lexer, parser, runtime, module, dan pemanggilan standard library menampilkan satu baris pesan bahasa inggris dengan kode dan lokasi filename/baris/kolom jika tersedia. output berwarna merah pada terminal interaktif; warna nonaktif untuk output non-terminal atau jika `NO_COLOR` diatur. error yang tidak ditangani menghentikan program.
+
+kode error yang digunakan CLI:
+
+| kode | kategori |
+|---|---|
+| `E0001` | CLI |
+| `E1001` | lexical |
+| `E2001` | syntax |
+| `E3001` | runtime |
+| `E4001` | module/import |
+| `E5001` | standard library |
+| `E9001` | internal |
 
 ## 2. lexical dan sintaks dasar
 
@@ -47,7 +60,15 @@ function greet(person) {
 - assignment ke nama yang belum ada membuat variable di environment saat ini.
 - `import` dan `export` hanya boleh berada di top-level.
 - `export` hanya mendukung deklarasi `let` dan `function`.
-- `try`/`catch`/`throw` belum tersedia.
+- `throw expression;` melempar nilai expression; `throw` tanpa expression tidak valid.
+- `try { ... } catch (error) { ... }` menangkap nilai yang dilempar dan error runtime/library synchronous.
+- blok `catch` membuat environment lokal; nama parameter catch tidak bocor ke environment luar.
+- error runtime/library di `catch` berupa object dengan `type`, `message`, `code`, `file`, `line`, dan `column`. field lokasi yang tidak tersedia bernilai `null`.
+- nilai yang dilempar program diterima `catch` apa adanya, tanpa dibungkus.
+- `finally` opsional dan dapat dipakai setelah `try` saja atau setelah `catch`. bloknya selalu dijalankan saat keluar dari `try`/`catch`, termasuk karena `return`, `break`, `continue`, atau error.
+- jika `finally` melempar nilai atau menghasilkan error/control flow baru, hasil itu menggantikan error/control flow yang sedang berjalan.
+- `throw error;` dari `catch` melempar ulang object error dan mempertahankan kode serta lokasi asalnya.
+- error lexical/syntax terjadi sebelum runtime; tidak bisa ditangkap. error import top-level dan error dari callback HTTP asynchronous juga tidak bisa ditangkap oleh `try` script.
 
 ## 4. expression dan nilai
 

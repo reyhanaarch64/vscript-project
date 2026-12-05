@@ -3,11 +3,16 @@ package engine
 import "fmt"
 
 type Parser struct {
-	tokens []Token
-	pos    int
+	tokens   []Token
+	pos      int
+	filename string
 }
 
 func NewParser(tokens []Token) *Parser { return &Parser{tokens: tokens} }
+
+func newParser(tokens []Token, filename string) *Parser {
+	return &Parser{tokens: tokens, filename: filename}
+}
 
 func (p *Parser) Parse() (*Program, error) {
 	program := &Program{}
@@ -21,7 +26,13 @@ func (p *Parser) Parse() (*Program, error) {
 	return program, nil
 }
 
-func (p *Parser) statement() (Stmt, error) {
+func (p *Parser) statement() (stmt Stmt, err error) {
+	start := p.peek()
+	defer func() {
+		if err == nil && stmt != nil {
+			stmt = LocatedStmt{Statement: stmt, Position: p.sourcePosition(start)}
+		}
+	}()
 	if p.matchIdent("import") {
 		return p.importStmt()
 	}
@@ -51,6 +62,17 @@ func (p *Parser) statement() (Stmt, error) {
 		p.optional(TokenSemicolon)
 		return ContinueStmt{}, nil
 	}
+	if p.matchIdent("throw") {
+		value, err := p.expression()
+		if err != nil {
+			return nil, err
+		}
+		p.optional(TokenSemicolon)
+		return ThrowStmt{Value: value}, nil
+	}
+	if p.matchIdent("try") {
+		return p.tryStmt()
+	}
 	if p.matchIdent("return") {
 		value, err := p.expression()
 		if err != nil {
@@ -75,8 +97,45 @@ func (p *Parser) statement() (Stmt, error) {
 	return ExprStmt{Expr: expr}, nil
 }
 
+func (p *Parser) tryStmt() (Stmt, error) {
+	body, err := p.block()
+	if err != nil {
+		return nil, err
+	}
+	var catchName string
+	var catchBody *BlockStmt
+	if p.matchIdent("catch") {
+		if _, err := p.consume(TokenLeftParen, "("); err != nil {
+			return nil, err
+		}
+		name, err := p.consumeIdent("catch variable")
+		if err != nil {
+			return nil, err
+		}
+		catchName = name.Text
+		if _, err := p.consume(TokenRightParen, ")"); err != nil {
+			return nil, err
+		}
+		catchBody, err = p.block()
+		if err != nil {
+			return nil, err
+		}
+	}
+	var finally *BlockStmt
+	if p.matchIdent("finally") {
+		finally, err = p.block()
+		if err != nil {
+			return nil, err
+		}
+	}
+	if catchBody == nil && finally == nil {
+		return nil, p.errorf("try statement must have a catch or finally block")
+	}
+	return TryStmt{Body: body, CatchName: catchName, CatchBody: catchBody, Finally: finally}, nil
+}
+
 func (p *Parser) letStmt() (Stmt, error) {
-	name, err := p.consumeIdent("nama variabel")
+	name, err := p.consumeIdent("variable name")
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +154,7 @@ func (p *Parser) importStmt() (Stmt, error) {
 	if p.check(TokenIdent) && p.peekKind(1) == TokenIdent && p.tokens[p.pos+1].Text == "from" {
 		namespace := p.advance().Text
 		p.advance()
-		source, err := p.consume(TokenString, "path module")
+		source, err := p.consume(TokenString, "module path")
 		if err != nil {
 			return nil, err
 		}
@@ -107,16 +166,16 @@ func (p *Parser) importStmt() (Stmt, error) {
 	}
 	bindings := []ImportBinding{}
 	if p.check(TokenRightBrace) {
-		return nil, p.errorf("import harus memiliki minimal satu nama")
+		return nil, p.errorf("import must contain at least one name")
 	}
 	for {
-		exported, err := p.consumeIdent("nama export")
+		exported, err := p.consumeIdent("export name")
 		if err != nil {
 			return nil, err
 		}
 		local := exported.Text
 		if p.matchIdent("as") {
-			alias, aliasErr := p.consumeIdent("alias import")
+			alias, aliasErr := p.consumeIdent("import alias")
 			if aliasErr != nil {
 				return nil, aliasErr
 			}
@@ -131,9 +190,9 @@ func (p *Parser) importStmt() (Stmt, error) {
 		return nil, err
 	}
 	if !p.matchIdent("from") {
-		return nil, p.errorf("diharapkan 'from' setelah daftar import")
+		return nil, p.errorf("expected 'from' after the import list")
 	}
-	source, err := p.consume(TokenString, "path module")
+	source, err := p.consume(TokenString, "module path")
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +209,7 @@ func (p *Parser) exportStmt() (Stmt, error) {
 	case p.matchIdent("function"):
 		declaration, err = p.functionStmt()
 	default:
-		return nil, p.errorf("export hanya mendukung deklarasi let atau function")
+		return nil, p.errorf("export only supports let or function declarations")
 	}
 	if err != nil {
 		return nil, err
@@ -159,7 +218,7 @@ func (p *Parser) exportStmt() (Stmt, error) {
 }
 
 func (p *Parser) functionStmt() (Stmt, error) {
-	name, err := p.consumeIdent("nama fungsi")
+	name, err := p.consumeIdent("function name")
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +228,7 @@ func (p *Parser) functionStmt() (Stmt, error) {
 	params := []string{}
 	if !p.check(TokenRightParen) {
 		for {
-			param, e := p.consumeIdent("nama parameter")
+			param, e := p.consumeIdent("parameter name")
 			if e != nil {
 				return nil, e
 			}
@@ -218,12 +277,12 @@ func (p *Parser) ifStmt() (Stmt, error) {
 }
 
 func (p *Parser) forStmt() (Stmt, error) {
-	name, err := p.consumeIdent("nama iterator")
+	name, err := p.consumeIdent("loop variable")
 	if err != nil {
 		return nil, err
 	}
 	if !p.matchIdent("in") {
-		return nil, p.errorf("diharapkan 'in'")
+		return nil, p.errorf("expected 'in'")
 	}
 	start, err := p.expression()
 	if err != nil {
@@ -273,18 +332,26 @@ func (p *Parser) block() (*BlockStmt, error) {
 	return b, nil
 }
 
-func (p *Parser) expression() (Expr, error) { return p.logicalOr() }
+func (p *Parser) expression() (expr Expr, err error) {
+	start := p.peek()
+	expr, err = p.logicalOr()
+	if err == nil && expr != nil {
+		expr = LocatedExpr{Expression: expr, Position: p.sourcePosition(start)}
+	}
+	return expr, err
+}
 func (p *Parser) logicalOr() (Expr, error) {
 	left, err := p.logicalAnd()
 	if err != nil {
 		return nil, err
 	}
 	for p.match(TokenOrOr) {
+		operator := p.prev()
 		right, e := p.logicalAnd()
 		if e != nil {
 			return nil, e
 		}
-		left = BinaryExpr{Left: left, Op: TokenOrOr, Right: right}
+		left = LocatedExpr{Expression: BinaryExpr{Left: left, Op: TokenOrOr, Right: right}, Position: p.sourcePosition(operator)}
 	}
 	return left, nil
 }
@@ -294,11 +361,12 @@ func (p *Parser) logicalAnd() (Expr, error) {
 		return nil, err
 	}
 	for p.match(TokenAndAnd) {
+		operator := p.prev()
 		right, e := p.equality()
 		if e != nil {
 			return nil, e
 		}
-		left = BinaryExpr{Left: left, Op: TokenAndAnd, Right: right}
+		left = LocatedExpr{Expression: BinaryExpr{Left: left, Op: TokenAndAnd, Right: right}, Position: p.sourcePosition(operator)}
 	}
 	return left, nil
 }
@@ -308,12 +376,13 @@ func (p *Parser) equality() (Expr, error) {
 		return nil, err
 	}
 	for p.match(TokenEqualEqual, TokenBangEqual) {
-		op := p.prev().Kind
+		operator := p.prev()
+		op := operator.Kind
 		right, e := p.comparison()
 		if e != nil {
 			return nil, e
 		}
-		left = BinaryExpr{Left: left, Op: op, Right: right}
+		left = LocatedExpr{Expression: BinaryExpr{Left: left, Op: op, Right: right}, Position: p.sourcePosition(operator)}
 	}
 	return left, nil
 }
@@ -323,12 +392,13 @@ func (p *Parser) comparison() (Expr, error) {
 		return nil, err
 	}
 	for p.match(TokenLess, TokenLessEqual, TokenGreater, TokenGreaterEqual) {
-		op := p.prev().Kind
+		operator := p.prev()
+		op := operator.Kind
 		right, e := p.term()
 		if e != nil {
 			return nil, e
 		}
-		left = BinaryExpr{Left: left, Op: op, Right: right}
+		left = LocatedExpr{Expression: BinaryExpr{Left: left, Op: op, Right: right}, Position: p.sourcePosition(operator)}
 	}
 	return left, nil
 }
@@ -338,12 +408,13 @@ func (p *Parser) term() (Expr, error) {
 		return nil, err
 	}
 	for p.match(TokenPlus, TokenMinus) {
-		op := p.prev().Kind
+		operator := p.prev()
+		op := operator.Kind
 		right, e := p.factor()
 		if e != nil {
 			return nil, e
 		}
-		left = BinaryExpr{Left: left, Op: op, Right: right}
+		left = LocatedExpr{Expression: BinaryExpr{Left: left, Op: op, Right: right}, Position: p.sourcePosition(operator)}
 	}
 	return left, nil
 }
@@ -353,23 +424,25 @@ func (p *Parser) factor() (Expr, error) {
 		return nil, err
 	}
 	for p.match(TokenStar, TokenSlash, TokenPercent) {
-		op := p.prev().Kind
+		operator := p.prev()
+		op := operator.Kind
 		right, e := p.unary()
 		if e != nil {
 			return nil, e
 		}
-		left = BinaryExpr{Left: left, Op: op, Right: right}
+		left = LocatedExpr{Expression: BinaryExpr{Left: left, Op: op, Right: right}, Position: p.sourcePosition(operator)}
 	}
 	return left, nil
 }
 func (p *Parser) unary() (Expr, error) {
 	if p.match(TokenBang, TokenMinus, TokenPlus) {
-		op := p.prev().Kind
+		operator := p.prev()
+		op := operator.Kind
 		r, err := p.unary()
 		if err != nil {
 			return nil, err
 		}
-		return UnaryExpr{Op: op, Right: r}, nil
+		return LocatedExpr{Expression: UnaryExpr{Op: op, Right: r}, Position: p.sourcePosition(operator)}, nil
 	}
 	return p.call()
 }
@@ -380,6 +453,7 @@ func (p *Parser) call() (Expr, error) {
 	}
 	for {
 		if p.match(TokenLeftParen) {
+			position := sourcePositionOfExpr(expr)
 			args := []Expr{}
 			if !p.check(TokenRightParen) {
 				for {
@@ -396,18 +470,20 @@ func (p *Parser) call() (Expr, error) {
 			if _, e := p.consume(TokenRightParen, ")"); e != nil {
 				return nil, e
 			}
-			expr = CallExpr{Callee: expr, Args: args}
+			expr = LocatedExpr{Expression: CallExpr{Callee: expr, Args: args}, Position: position}
 			continue
 		}
 		if p.match(TokenDot) {
-			name, e := p.consumeIdent("nama properti")
+			position := sourcePositionOfExpr(expr)
+			name, e := p.consumeIdent("property name")
 			if e != nil {
 				return nil, e
 			}
-			expr = PropertyExpr{Object: expr, Name: name.Text}
+			expr = LocatedExpr{Expression: PropertyExpr{Object: expr, Name: name.Text}, Position: position}
 			continue
 		}
 		if p.match(TokenLeftBracket) {
+			position := sourcePositionOfExpr(expr)
 			idx, e := p.expression()
 			if e != nil {
 				return nil, e
@@ -415,7 +491,7 @@ func (p *Parser) call() (Expr, error) {
 			if _, e = p.consume(TokenRightBracket, "]"); e != nil {
 				return nil, e
 			}
-			expr = IndexExpr{Object: expr, Index: idx}
+			expr = LocatedExpr{Expression: IndexExpr{Object: expr, Index: idx}, Position: position}
 			continue
 		}
 		break
@@ -426,27 +502,29 @@ func (p *Parser) primary() (Expr, error) {
 	if p.match(TokenNumber) {
 		value, err := parseNumber(p.prev().Text)
 		if err != nil {
-			return nil, p.errorf("angka tidak valid: %s", p.prev().Text)
+			return nil, p.errorAt(p.prev(), "invalid number %q", p.prev().Text)
 		}
-		return LiteralExpr{Value: value}, nil
+		return LocatedExpr{Expression: LiteralExpr{Value: value}, Position: p.sourcePosition(p.prev())}, nil
 	}
 	if p.match(TokenString) {
-		return LiteralExpr{Value: p.prev().Text}, nil
+		return LocatedExpr{Expression: LiteralExpr{Value: p.prev().Text}, Position: p.sourcePosition(p.prev())}, nil
 	}
 	if p.check(TokenIdent) {
 		t := p.advance()
+		position := p.sourcePosition(t)
 		switch t.Text {
 		case "true":
-			return LiteralExpr{Value: true}, nil
+			return LocatedExpr{Expression: LiteralExpr{Value: true}, Position: position}, nil
 		case "false":
-			return LiteralExpr{Value: false}, nil
+			return LocatedExpr{Expression: LiteralExpr{Value: false}, Position: position}, nil
 		case "null":
-			return LiteralExpr{Value: nil}, nil
+			return LocatedExpr{Expression: LiteralExpr{Value: nil}, Position: position}, nil
 		default:
-			return VariableExpr{Name: t.Text}, nil
+			return LocatedExpr{Expression: VariableExpr{Name: t.Text}, Position: position}, nil
 		}
 	}
 	if p.match(TokenLeftBracket) {
+		position := p.sourcePosition(p.prev())
 		items := []Expr{}
 		if !p.check(TokenRightBracket) {
 			for {
@@ -463,9 +541,10 @@ func (p *Parser) primary() (Expr, error) {
 		if _, err := p.consume(TokenRightBracket, "]"); err != nil {
 			return nil, err
 		}
-		return ArrayExpr{Items: items}, nil
+		return LocatedExpr{Expression: ArrayExpr{Items: items}, Position: position}, nil
 	}
 	if p.match(TokenLeftBrace) {
+		position := p.sourcePosition(p.prev())
 		entries := []ObjectEntry{}
 		if !p.check(TokenRightBrace) {
 			for {
@@ -489,7 +568,7 @@ func (p *Parser) primary() (Expr, error) {
 		if _, err := p.consume(TokenRightBrace, "}"); err != nil {
 			return nil, err
 		}
-		return ObjectExpr{Entries: entries}, nil
+		return LocatedExpr{Expression: ObjectExpr{Entries: entries}, Position: position}, nil
 	}
 	if p.match(TokenLeftParen) {
 		e, err := p.expression()
@@ -501,7 +580,7 @@ func (p *Parser) primary() (Expr, error) {
 		}
 		return e, nil
 	}
-	return nil, p.errorf("ekspresi tidak valid")
+	return nil, p.errorf("expected an expression")
 }
 func (p *Parser) consumeObjectKey() (string, error) {
 	if p.match(TokenString) {
@@ -510,7 +589,7 @@ func (p *Parser) consumeObjectKey() (string, error) {
 	if p.match(TokenIdent) {
 		return p.prev().Text, nil
 	}
-	return "", p.errorf("diharapkan key object")
+	return "", p.errorf("expected an object key")
 }
 func (p *Parser) match(kinds ...TokenKind) bool {
 	for _, k := range kinds {
@@ -537,7 +616,7 @@ func (p *Parser) consume(kind TokenKind, what string) (Token, error) {
 	if p.check(kind) {
 		return p.advance(), nil
 	}
-	return Token{}, p.errorf("diharapkan %s", what)
+	return Token{}, p.errorf("expected %s", what)
 }
 func (p *Parser) consumeIdent(what string) (Token, error) { return p.consume(TokenIdent, what) }
 func (p *Parser) check(kind TokenKind) bool               { return p.peek().Kind == kind }
@@ -563,6 +642,17 @@ func (p *Parser) peekKind(n int) TokenKind {
 	return p.tokens[idx].Kind
 }
 func (p *Parser) errorf(format string, args ...interface{}) error {
-	t := p.peek()
-	return fmt.Errorf("baris %d kolom %d: %s", t.Line, t.Col, fmt.Sprintf(format, args...))
+	return p.errorAt(p.peek(), format, args...)
+}
+
+func (p *Parser) errorAt(token Token, format string, args ...interface{}) error {
+	return diagnosticAt(
+		p.sourcePosition(token),
+		"syntax error",
+		fmt.Sprintf(format, args...),
+	)
+}
+
+func (p *Parser) sourcePosition(token Token) SourcePosition {
+	return SourcePosition{Filename: p.filename, Line: token.Line, Column: token.Col}
 }

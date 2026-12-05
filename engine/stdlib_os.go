@@ -14,23 +14,23 @@ func osModule(runtimeState *moduleRuntime) map[string]interface{} {
 		"run": osRunBuiltin,
 		"cwd": func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("std.os.cwd() tidak menerima argumen")
+				return nil, fmt.Errorf("std.os.cwd() does not accept arguments")
 			}
 			return os.Getwd()
 		},
 		"chdir": func(args []interface{}) (interface{}, error) {
 			if len(args) != 1 {
-				return nil, fmt.Errorf("std.os.chdir(path) membutuhkan 1 argumen")
+				return nil, fmt.Errorf("std.os.chdir(path) requires 1 argument")
 			}
 			path, ok := args[0].(string)
 			if !ok {
-				return nil, fmt.Errorf("path std.os.chdir() harus berupa string")
+				return nil, fmt.Errorf("std.os.chdir() path must be a string")
 			}
 			return nil, os.Chdir(path)
 		},
 		"args": func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("std.os.args() tidak menerima argumen")
+				return nil, fmt.Errorf("std.os.args() does not accept arguments")
 			}
 			values := make([]interface{}, len(runtimeState.programArgs))
 			for i, arg := range runtimeState.programArgs {
@@ -45,21 +45,21 @@ func osModule(runtimeState *moduleRuntime) map[string]interface{} {
 
 func osRunBuiltin(args []interface{}) (interface{}, error) {
 	if len(args) < 2 || len(args) > 3 {
-		return nil, fmt.Errorf("std.os.run(program, args, options?) membutuhkan 2 atau 3 argumen")
+		return nil, fmt.Errorf("std.os.run(program, args, options?) requires 2 or 3 arguments")
 	}
 	program, ok := args[0].(string)
 	if !ok || program == "" {
-		return nil, fmt.Errorf("program std.os.run() harus berupa string yang tidak kosong")
+		return nil, fmt.Errorf("std.os.run() program must be a non-empty string")
 	}
 	programArgs, ok := args[1].([]interface{})
 	if !ok {
-		return nil, fmt.Errorf("args std.os.run() harus berupa array string")
+		return nil, fmt.Errorf("std.os.run() args must be an array of strings")
 	}
 	argv := make([]string, len(programArgs))
 	for i, arg := range programArgs {
 		value, ok := arg.(string)
 		if !ok {
-			return nil, fmt.Errorf("argumen ke-%d std.os.run() harus berupa string", i+1)
+			return nil, fmt.Errorf("std.os.run() argument %d must be a string", i+1)
 		}
 		argv[i] = value
 	}
@@ -68,17 +68,17 @@ func osRunBuiltin(args []interface{}) (interface{}, error) {
 	if len(args) == 3 {
 		options, ok := args[2].(map[string]interface{})
 		if !ok {
-			return nil, fmt.Errorf("options std.os.run() harus berupa object")
+			return nil, fmt.Errorf("std.os.run() options must be an object")
 		}
 		for name := range options {
 			if name != "cwd" {
-				return nil, fmt.Errorf("option std.os.run() tidak dikenal: %q", name)
+				return nil, fmt.Errorf("unknown std.os.run() option %q", name)
 			}
 		}
 		if cwd, ok := options["cwd"]; ok {
 			value, ok := cwd.(string)
 			if !ok {
-				return nil, fmt.Errorf("options.cwd std.os.run() harus berupa string")
+				return nil, fmt.Errorf("std.os.run() option cwd must be a string")
 			}
 			command.Dir = value
 		}
@@ -92,7 +92,7 @@ func osRunBuiltin(args []interface{}) (interface{}, error) {
 	if err != nil {
 		var exitError *exec.ExitError
 		if !errors.As(err, &exitError) {
-			return nil, fmt.Errorf("gagal menjalankan %q: %w", program, err)
+			return nil, fmt.Errorf("failed to run %q: %w", program, err)
 		}
 		exitCode = exitError.ExitCode()
 	}

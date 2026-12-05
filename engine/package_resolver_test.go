@@ -95,32 +95,32 @@ func TestProjectModuleResolverValidatesPackageManifest(t *testing.T) {
 	}{
 		{
 			name:        "missing manifest",
-			wantMessage: "gagal membaca manifest",
+			wantMessage: "failed to read manifest",
 		},
 		{
 			name:        "missing package name",
 			manifest:    `entry = "main.gts"`,
-			wantMessage: "wajib memiliki field name",
+			wantMessage: "must define a name",
 		},
 		{
 			name:        "name mismatch",
 			manifest:    `name = "different"` + "\nentry = \"main.gts\"",
-			wantMessage: "tidak cocok dengan specifier",
+			wantMessage: "does not match import specifier",
 		},
 		{
 			name:        "missing entry",
 			manifest:    `name = "sample"`,
-			wantMessage: "wajib memiliki field entry",
+			wantMessage: "must define an entry",
 		},
 		{
 			name:        "entry escapes package",
 			manifest:    `name = "sample"` + "\nentry = \"../outside.gts\"",
-			wantMessage: "tidak boleh keluar dari folder package",
+			wantMessage: "must stay inside the package directory",
 		},
 		{
 			name:        "invalid entry extension",
 			manifest:    `name = "sample"` + "\nentry = \"main.txt\"",
-			wantMessage: "harus menggunakan ekstensi .gts",
+			wantMessage: "must use the .gts extension",
 		},
 	}
 	for _, test := range tests {

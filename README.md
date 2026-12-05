@@ -16,6 +16,7 @@ binary dibuat di `dist/geats`. geats tidak membutuhkan ffmpeg, freetype, clang, 
 
 ```sh
 ./dist/geats examples/hello.gts
+./dist/geats --help
 ```
 
 atau langsung dengan go:
@@ -25,6 +26,8 @@ go run ./cmd/geats examples/hello.gts
 ```
 
 file source geats menggunakan ekstensi `.gts`.
+
+error tampil sebagai satu baris teks, misalnya `t.gts:1:7: error E1001: unterminated string literal`. pesannya bahasa inggris dan menyertakan lokasi file/baris/kolom. warna merah aktif di terminal interaktif dan otomatis mati untuk output non-terminal atau jika `NO_COLOR` diatur. `geats --help` menampilkan panduan CLI bahasa inggris.
 
 ## contoh
 
@@ -67,6 +70,24 @@ if name != null {
     print("halo, " + name);
 }
 ```
+
+## error handling
+
+`try` menangkap nilai yang dilempar dengan `throw` dan error runtime/library synchronous. nilai yang dilempar diterima apa adanya; error runtime/library tersedia sebagai object yang punya `type`, `message`, `code`, `file`, `line`, dan `column`.
+
+```geats
+try {
+    let result = 10 / 0;
+} catch (err) {
+    print.err(err.code, err.message);
+} finally {
+    print("blok ini selalu dijalankan");
+}
+
+throw "custom error";
+```
+
+`finally` opsional, dan juga bisa dipakai tanpa `catch`. error syntax dan error dari callback HTTP asynchronous tidak bisa ditangkap oleh `try`; detail perilaku ada di [`SPEC.md`](SPEC.md).
 
 ## modules
 

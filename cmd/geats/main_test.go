@@ -1,0 +1,147 @@
+package main
+
+import (
+	"bytes"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestHelpIsInEnglish(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("got exit code %d, want 0; stderr: %s", code, stderr.String())
+	}
+	for _, expected := range []string{"Usage:", "geats <file.gts>", "--help", "--version"} {
+		if !strings.Contains(stdout.String(), expected) {
+			t.Errorf("help output does not contain %q:\n%s", expected, stdout.String())
+		}
+	}
+	if strings.Contains(stdout.String(), "penggunaan") {
+		t.Fatalf("help output contains non-English text: %s", stdout.String())
+	}
+}
+
+func TestErrorFormattingSupportsRedColor(t *testing.T) {
+	formatted := formatError(errors.New("sample failure"), true)
+	if !strings.HasPrefix(formatted, "\x1b[31merror E9001: sample failure") || !strings.HasSuffix(formatted, "\x1b[0m") {
+		t.Fatalf("unexpected colored error: %q", formatted)
+	}
+}
+
+func TestSyntaxDiagnosticIncludesLocationAndSource(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "syntax.gts")
+	if err := os.WriteFile(file, []byte("let value = ;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("got exit code %d, want 1", code)
+	}
+	for _, expected := range []string{"E2001", "expected an expression", file + ":1:13"} {
+		if !strings.Contains(stderr.String(), expected) {
+			t.Errorf("diagnostic does not contain %q:\n%s", expected, stderr.String())
+		}
+	}
+	for _, unwanted := range []string{"-->", "|", "^"} {
+		if strings.Contains(stderr.String(), unwanted) {
+			t.Errorf("diagnostic contains visual marker %q:\n%s", unwanted, stderr.String())
+		}
+	}
+}
+
+func TestLexicalDiagnosticIncludesLocation(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "lexer.gts")
+	if err := os.WriteFile(file, []byte("let value = @;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("got exit code %d, want 1", code)
+	}
+	for _, expected := range []string{"E1001", "unexpected character '@'", file + ":1:13"} {
+		if !strings.Contains(stderr.String(), expected) {
+			t.Errorf("diagnostic does not contain %q:\n%s", expected, stderr.String())
+		}
+	}
+}
+
+func TestRuntimeDiagnosticPointsToFailingOperator(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "runtime.gts")
+	if err := os.WriteFile(file, []byte("let value = 10 / 0;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("got exit code %d, want 1", code)
+	}
+	for _, expected := range []string{"E3001", "division by zero", file + ":1:16"} {
+		if !strings.Contains(stderr.String(), expected) {
+			t.Errorf("diagnostic does not contain %q:\n%s", expected, stderr.String())
+		}
+	}
+}
+
+func TestImportedModuleDiagnosticPointsToModuleSource(t *testing.T) {
+	dir := t.TempDir()
+	module := filepath.Join(dir, "broken.gts")
+	file := filepath.Join(dir, "main.gts")
+	if err := os.WriteFile(module, []byte("let value = ;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte("import { value } from \"./broken.gts\";\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("got exit code %d, want 1", code)
+	}
+	for _, expected := range []string{"E2001", module + ":1:13", "expected an expression"} {
+		if !strings.Contains(stderr.String(), expected) {
+			t.Errorf("diagnostic does not contain %q:\n%s", expected, stderr.String())
+		}
+	}
+}
+
+func TestStandardLibraryErrorPointsToCallSite(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "library.gts")
+	source := "import std from \"std:sqlite\";\n" +
+		"let db = std.sqlite.open(\":memory:\");\n" +
+		"db.query(\"select * from missing_table\");\n"
+	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("got exit code %d, want 1", code)
+	}
+	for _, expected := range []string{"E5001", "SQLite query failed", file + ":3:1", "no such table"} {
+		if !strings.Contains(stderr.String(), expected) {
+			t.Errorf("diagnostic does not contain %q:\n%s", expected, stderr.String())
+		}
+	}
+}
+
+func TestImportNameConflictPointsToImport(t *testing.T) {
+	dir := t.TempDir()
+	module := filepath.Join(dir, "math.gts")
+	file := filepath.Join(dir, "main.gts")
+	if err := os.WriteFile(module, []byte("export function add(a, b) { return a + b; }\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	source := "let value = 1;\nimport { add as value } from \"./math.gts\";\n"
+	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{file}, &stdout, &stderr); code != 1 {
+		t.Fatalf("got exit code %d, want 1", code)
+	}
+	for _, expected := range []string{"E4001", `import name "value" is already declared`, file + ":2:1"} {
+		if !strings.Contains(stderr.String(), expected) {
+			t.Errorf("diagnostic does not contain %q:\n%s", expected, stderr.String())
+		}
+	}
+}

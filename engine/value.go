@@ -6,7 +6,10 @@ import (
 	"sync"
 )
 
-type ReturnSignal struct{ Value interface{} }
+type ReturnSignal struct {
+	Value    interface{}
+	Position SourcePosition
+}
 
 type Function struct {
 	Params  []string
@@ -75,7 +78,7 @@ func numericValue(v interface{}) (float64, error) {
 		}
 		return 0, nil
 	default:
-		return 0, fmt.Errorf("nilai bertipe %T bukan angka", v)
+		return 0, fmt.Errorf("value of type %T is not a number", v)
 	}
 }
 

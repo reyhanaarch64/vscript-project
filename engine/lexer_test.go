@@ -37,7 +37,7 @@ func TestLexerRejectsInvalidOperatorsAndUnterminatedStrings(t *testing.T) {
 		}
 	}
 	tokens, err := NewLexer("a\n  @").Lex()
-	if tokens != nil || err == nil || !strings.Contains(err.Error(), "baris 2 kolom 3") {
+	if tokens != nil || err == nil || !strings.Contains(err.Error(), "line 2, column 3") {
 		t.Fatalf("expected positioned lexer error, got tokens=%v err=%v", tokens, err)
 	}
 }

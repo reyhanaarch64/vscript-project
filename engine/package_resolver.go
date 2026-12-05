@@ -25,10 +25,10 @@ func (r ProjectModuleResolver) Resolve(importerPath, specifier string) (ModuleSo
 		return (FileModuleResolver{}).Resolve(importerPath, specifier)
 	}
 	if strings.HasPrefix(specifier, "std:") {
-		return ModuleSource{}, fmt.Errorf("standard module tidak ditemukan: %q", specifier)
+		return ModuleSource{}, fmt.Errorf("standard module %q was not found", specifier)
 	}
 	if !validPackageSpecifier(specifier) {
-		return ModuleSource{}, fmt.Errorf("specifier package tidak valid: %q", specifier)
+		return ModuleSource{}, fmt.Errorf("invalid package specifier: %q", specifier)
 	}
 
 	root := r.RootDir
@@ -37,55 +37,55 @@ func (r ProjectModuleResolver) Resolve(importerPath, specifier string) (ModuleSo
 	}
 	root, err := filepath.Abs(root)
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("gagal menyelesaikan project root: %w", err)
+		return ModuleSource{}, fmt.Errorf("failed to resolve project root: %w", err)
 	}
 	modulesDir, err := filepath.EvalSymlinks(filepath.Join(root, ".geats_modules"))
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf(".geats_modules tidak ditemukan di project root %q: %w", root, err)
+		return ModuleSource{}, fmt.Errorf(".geats_modules was not found in project root %q: %w", root, err)
 	}
 	packageDir, err := filepath.EvalSymlinks(filepath.Join(modulesDir, filepath.FromSlash(specifier)))
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("package %q tidak ditemukan di .geats_modules: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("package %q was not found in .geats_modules: %w", specifier, err)
 	}
 	if err := ensurePathWithin(modulesDir, packageDir); err != nil {
-		return ModuleSource{}, fmt.Errorf("path package %q keluar dari .geats_modules", specifier)
+		return ModuleSource{}, fmt.Errorf("package path %q escapes .geats_modules", specifier)
 	}
 
 	manifestPath := filepath.Join(packageDir, "manifest.toml")
 	var manifest packageManifest
 	if _, err := toml.DecodeFile(manifestPath, &manifest); err != nil {
-		return ModuleSource{}, fmt.Errorf("gagal membaca manifest package %q: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("failed to read manifest for package %q: %w", specifier, err)
 	}
 	if manifest.Name == "" {
-		return ModuleSource{}, fmt.Errorf("manifest package %q wajib memiliki field name", specifier)
+		return ModuleSource{}, fmt.Errorf("manifest for package %q must define a name", specifier)
 	}
 	if manifest.Name != specifier {
-		return ModuleSource{}, fmt.Errorf("nama package di manifest %q tidak cocok dengan specifier %q", manifest.Name, specifier)
+		return ModuleSource{}, fmt.Errorf("package name in manifest %q does not match import specifier %q", manifest.Name, specifier)
 	}
 	if manifest.Entry == "" {
-		return ModuleSource{}, fmt.Errorf("manifest package %q wajib memiliki field entry", specifier)
+		return ModuleSource{}, fmt.Errorf("manifest for package %q must define an entry", specifier)
 	}
 	if filepath.IsAbs(manifest.Entry) {
-		return ModuleSource{}, fmt.Errorf("entry package %q harus relatif terhadap folder package", specifier)
+		return ModuleSource{}, fmt.Errorf("entry for package %q must be relative to the package directory", specifier)
 	}
 
 	entryPath := filepath.Clean(filepath.Join(packageDir, filepath.FromSlash(manifest.Entry)))
 	if err := ensurePathWithin(packageDir, entryPath); err != nil {
-		return ModuleSource{}, fmt.Errorf("entry package %q tidak boleh keluar dari folder package", specifier)
+		return ModuleSource{}, fmt.Errorf("entry for package %q must stay inside the package directory", specifier)
 	}
 	if filepath.Ext(entryPath) != ".gts" {
-		return ModuleSource{}, fmt.Errorf("entry package %q harus menggunakan ekstensi .gts", specifier)
+		return ModuleSource{}, fmt.Errorf("entry for package %q must use the .gts extension", specifier)
 	}
 	entryPath, err = filepath.EvalSymlinks(entryPath)
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("entry package %q tidak ditemukan: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("entry for package %q was not found: %w", specifier, err)
 	}
 	if err := ensurePathWithin(packageDir, entryPath); err != nil {
-		return ModuleSource{}, fmt.Errorf("entry package %q tidak boleh keluar dari folder package", specifier)
+		return ModuleSource{}, fmt.Errorf("entry for package %q must stay inside the package directory", specifier)
 	}
 	source, err := os.ReadFile(entryPath)
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("gagal membaca entry package %q: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("failed to read entry for package %q: %w", specifier, err)
 	}
 	return ModuleSource{ID: entryPath, Path: entryPath, Source: string(source)}, nil
 }
@@ -109,7 +109,7 @@ func ensurePathWithin(root, path string) error {
 		return err
 	}
 	if relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-		return fmt.Errorf("path berada di luar root")
+		return fmt.Errorf("path is outside the root directory")
 	}
 	return nil
 }

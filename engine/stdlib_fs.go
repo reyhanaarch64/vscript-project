@@ -10,7 +10,7 @@ func filesystemModule() map[string]interface{} {
 	return map[string]interface{}{
 		"readFile": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return nil, fmt.Errorf("std.fs.readFile(path) membutuhkan path")
+				return nil, fmt.Errorf("std.fs.readFile(path) requires a path")
 			}
 			data, err := os.ReadFile(formatValue(a[0]))
 			if err != nil {
@@ -20,7 +20,7 @@ func filesystemModule() map[string]interface{} {
 		},
 		"writeFile": func(a []interface{}) (interface{}, error) {
 			if len(a) < 2 {
-				return nil, fmt.Errorf("std.fs.writeFile(path, data) membutuhkan 2 argumen")
+				return nil, fmt.Errorf("std.fs.writeFile(path, data) requires 2 arguments")
 			}
 			path := formatValue(a[0])
 			dir := filepath.Dir(path)
@@ -33,14 +33,14 @@ func filesystemModule() map[string]interface{} {
 		},
 		"exists": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return false, fmt.Errorf("std.fs.exists(path) membutuhkan path")
+				return false, fmt.Errorf("std.fs.exists(path) requires a path")
 			}
 			_, err := os.Stat(formatValue(a[0]))
 			return err == nil, nil
 		},
 		"isFile": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return false, fmt.Errorf("std.fs.isFile(path) membutuhkan path")
+				return false, fmt.Errorf("std.fs.isFile(path) requires a path")
 			}
 			info, err := os.Stat(formatValue(a[0]))
 			if err != nil {
@@ -50,7 +50,7 @@ func filesystemModule() map[string]interface{} {
 		},
 		"isDir": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return false, fmt.Errorf("std.fs.isDir(path) membutuhkan path")
+				return false, fmt.Errorf("std.fs.isDir(path) requires a path")
 			}
 			info, err := os.Stat(formatValue(a[0]))
 			if err != nil {
@@ -60,7 +60,7 @@ func filesystemModule() map[string]interface{} {
 		},
 		"fileSize": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return nil, fmt.Errorf("std.fs.fileSize(path) membutuhkan path")
+				return nil, fmt.Errorf("std.fs.fileSize(path) requires a path")
 			}
 			info, err := os.Stat(formatValue(a[0]))
 			if err != nil {
@@ -70,19 +70,19 @@ func filesystemModule() map[string]interface{} {
 		},
 		"mkdir": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return nil, fmt.Errorf("std.fs.mkdir(path) membutuhkan path")
+				return nil, fmt.Errorf("std.fs.mkdir(path) requires a path")
 			}
 			return nil, os.MkdirAll(formatValue(a[0]), 0755)
 		},
 		"remove": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return nil, fmt.Errorf("std.fs.remove(path) membutuhkan path")
+				return nil, fmt.Errorf("std.fs.remove(path) requires a path")
 			}
 			return nil, os.RemoveAll(formatValue(a[0]))
 		},
 		"copyFile": func(a []interface{}) (interface{}, error) {
 			if len(a) < 2 {
-				return nil, fmt.Errorf("std.fs.copyFile(src, dst) membutuhkan 2 argumen")
+				return nil, fmt.Errorf("std.fs.copyFile(src, dst) requires 2 arguments")
 			}
 			src, dst := formatValue(a[0]), formatValue(a[1])
 			data, err := os.ReadFile(src)
@@ -99,7 +99,7 @@ func filesystemModule() map[string]interface{} {
 		},
 		"moveFile": func(a []interface{}) (interface{}, error) {
 			if len(a) < 2 {
-				return nil, fmt.Errorf("std.fs.moveFile(src, dst) membutuhkan 2 argumen")
+				return nil, fmt.Errorf("std.fs.moveFile(src, dst) requires 2 arguments")
 			}
 			dst := formatValue(a[1])
 			if dir := filepath.Dir(dst); dir != "." {

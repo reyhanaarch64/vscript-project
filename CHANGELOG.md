@@ -15,4 +15,7 @@
 - menjadikan `print()`, `print.out()`, dan `print.err()` builtin inti tanpa import `std:io`
 - menambahkan mutasi langsung array/object, termasuk nested collection dan assignment melalui alias/function
 - menambahkan resolver package lokal dari `.geats_modules` dengan manifest TOML; download package belum tersedia
+- menambahkan diagnostik CLI satu baris berbahasa inggris dengan kode error dan lokasi source
+- menampilkan error berwarna merah di terminal interaktif; `geats --help` tersedia dalam bahasa inggris
+- menambahkan `try`/`catch`/`throw` serta `finally` opsional untuk error runtime/library synchronous
 - membangun CLI tanpa CGO atau library native

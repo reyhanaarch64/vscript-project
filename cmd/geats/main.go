@@ -2,29 +2,37 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 
 	"geats/engine"
 )
 
 func main() {
-	args := os.Args[1:]
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		printUsage()
-		os.Exit(2)
+		printUsage(stderr)
+		return 2
 	}
-	if args[0] == "--version" || args[0] == "-v" {
-		fmt.Println("geats 0.1.0")
-		return
+	switch args[0] {
+	case "--help", "-h":
+		printUsage(stdout)
+		return 0
+	case "--version", "-v":
+		fmt.Fprintln(stdout, "geats 0.1.0")
+		return 0
 	}
 
 	file := args[0]
 	programArgs := args[1:]
 	if file == "run" {
 		if len(args) < 2 {
-			fmt.Fprintln(os.Stderr, "kesalahan: file sumber belum diberikan")
-			printUsage()
-			os.Exit(2)
+			printTextError(stderr, "error E0001: source file was not provided")
+			printUsage(stderr)
+			return 2
 		}
 		file = args[1]
 		programArgs = args[2:]
@@ -32,18 +40,53 @@ func main() {
 
 	source, err := os.ReadFile(file)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "kesalahan membaca %s: %v\n", file, err)
-		os.Exit(1)
+		printTextError(stderr, fmt.Sprintf("error E0001: cannot read source file %q: %v", file, err))
+		return 1
 	}
-
 	if err := engine.RunWithArgs(string(source), file, programArgs); err != nil {
-		fmt.Fprintf(os.Stderr, "kesalahan: %v\n", err)
-		os.Exit(1)
+		printError(stderr, err)
+		return 1
 	}
+	return 0
 }
 
-func printUsage() {
-	fmt.Println("penggunaan: geats <file.gts>")
-	fmt.Println("           geats run <file.gts>")
-	fmt.Println("           geats --version")
+func printError(w io.Writer, err error) {
+	printTextError(w, engine.FormatError(err))
+}
+
+func printTextError(w io.Writer, message string) {
+	fmt.Fprintln(w, colorizeError(message, supportsColor(w)))
+}
+
+func formatError(err error, color bool) string {
+	return colorizeError(engine.FormatError(err), color)
+}
+
+func colorizeError(message string, color bool) string {
+	if color {
+		message = "\x1b[31m" + message + "\x1b[0m"
+	}
+	return message
+}
+
+func supportsColor(w io.Writer) bool {
+	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
+		return false
+	}
+	file, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice != 0
+}
+
+func printUsage(w io.Writer) {
+	fmt.Fprintln(w, "Usage:")
+	fmt.Fprintln(w, "  geats <file.gts> [args...]")
+	fmt.Fprintln(w, "  geats run <file.gts> [args...]")
+	fmt.Fprintln(w, "  geats --help")
+	fmt.Fprintln(w, "  geats --version")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Run a Geats script. Script arguments are available through std.os.args().")
 }

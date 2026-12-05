@@ -8,14 +8,19 @@ import (
 )
 
 type Lexer struct {
-	source []rune
-	pos    int
-	line   int
-	col    int
+	source   []rune
+	pos      int
+	line     int
+	col      int
+	filename string
 }
 
 func NewLexer(source string) *Lexer {
 	return &Lexer{source: []rune(source), line: 1, col: 1}
+}
+
+func newLexer(source, filename string) *Lexer {
+	return &Lexer{source: []rune(source), line: 1, col: 1, filename: filename}
 }
 
 func (l *Lexer) Lex() ([]Token, error) {
@@ -103,7 +108,7 @@ func (l *Lexer) next() (Token, error) {
 			if c == '\\' {
 				l.advance()
 				if l.pos >= len(l.source) {
-					return Token{}, fmt.Errorf("baris %d kolom %d: string tidak selesai", startLine, startCol)
+					return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", "unterminated string literal")
 				}
 				esc := l.source[l.pos]
 				l.advance()
@@ -126,7 +131,7 @@ func (l *Lexer) next() (Token, error) {
 			b.WriteRune(c)
 			l.advance()
 		}
-		return Token{}, fmt.Errorf("baris %d kolom %d: string tidak selesai", startLine, startCol)
+		return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", "unterminated string literal")
 	}
 
 	pairs := map[rune]struct {
@@ -159,12 +164,16 @@ func (l *Lexer) next() (Token, error) {
 			return Token{Kind: p.two, Text: string(r) + string(p.ch2), Line: startLine, Col: startCol}, nil
 		}
 		if r == '&' || r == '|' {
-			return Token{}, fmt.Errorf("baris %d kolom %d: operator %q harus ditulis ganda", startLine, startCol, string(r)+string(r))
+			return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", fmt.Sprintf("unexpected %q; use %q", r, string(r)+string(r)))
 		}
 		return Token{Kind: p.one, Text: string(r), Line: startLine, Col: startCol}, nil
 	}
 
-	return Token{}, fmt.Errorf("baris %d kolom %d: karakter tidak dikenal %q", startLine, startCol, r)
+	return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", fmt.Sprintf("unexpected character %q", r))
+}
+
+func (l *Lexer) position(line, column int) SourcePosition {
+	return SourcePosition{Filename: l.filename, Line: line, Column: column}
 }
 
 func (l *Lexer) peek(n int) rune {

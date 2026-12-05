@@ -10,7 +10,7 @@ func environmentModule() map[string]interface{} {
 	return map[string]interface{}{
 		"get": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
-				return nil, fmt.Errorf("std.env.get(name, fallback?) membutuhkan nama")
+				return nil, fmt.Errorf("std.env.get(name, fallback?) requires a name")
 			}
 			name := formatValue(a[0])
 			if value, ok := os.LookupEnv(name); ok {

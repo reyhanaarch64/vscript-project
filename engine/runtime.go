@@ -29,7 +29,7 @@ type FileModuleResolver struct{}
 func (FileModuleResolver) Resolve(importerPath, specifier string) (ModuleSource, error) {
 	if specifier == "" || (!filepath.IsAbs(specifier) &&
 		!strings.HasPrefix(specifier, "./") && !strings.HasPrefix(specifier, "../")) {
-		return ModuleSource{}, fmt.Errorf("hanya path module relatif atau absolut yang didukung: %q", specifier)
+		return ModuleSource{}, fmt.Errorf("only relative or absolute module paths are supported: %q", specifier)
 	}
 	baseDir := "."
 	if importerPath != "" {
@@ -43,19 +43,19 @@ func (FileModuleResolver) Resolve(importerPath, specifier string) (ModuleSource,
 		path += ".gts"
 	}
 	if filepath.Ext(path) != ".gts" {
-		return ModuleSource{}, fmt.Errorf("module harus menggunakan ekstensi .gts: %q", specifier)
+		return ModuleSource{}, fmt.Errorf("module files must use the .gts extension: %q", specifier)
 	}
 	path, err := filepath.Abs(filepath.Clean(path))
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("gagal menyelesaikan path module %q: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("failed to resolve module path %q: %w", specifier, err)
 	}
 	canonicalPath, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("gagal menyelesaikan module %q: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("failed to resolve module %q: %w", specifier, err)
 	}
 	source, err := os.ReadFile(canonicalPath)
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("gagal membaca module %q: %w", specifier, err)
+		return ModuleSource{}, fmt.Errorf("failed to read module %q: %w", specifier, err)
 	}
 	return ModuleSource{ID: canonicalPath, Path: canonicalPath, Source: string(source)}, nil
 }
@@ -76,7 +76,7 @@ type moduleRuntime struct {
 func Run(source, filename string) (err error) {
 	resolver, err := projectModuleResolverFromWorkingDirectory()
 	if err != nil {
-		return fmt.Errorf("%s: %w", filename, err)
+		return err
 	}
 	return runWithResolverAndArgs(source, filename, resolver, nil)
 }
@@ -90,7 +90,7 @@ func RunWithResolver(source, filename string, resolver ModuleResolver) (err erro
 func RunWithArgs(source, filename string, args []string) (err error) {
 	resolver, err := projectModuleResolverFromWorkingDirectory()
 	if err != nil {
-		return fmt.Errorf("%s: %w", filename, err)
+		return err
 	}
 	return runWithResolverAndArgs(source, filename, resolver, args)
 }
@@ -98,7 +98,7 @@ func RunWithArgs(source, filename string, args []string) (err error) {
 func projectModuleResolverFromWorkingDirectory() (ProjectModuleResolver, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
-		return ProjectModuleResolver{}, fmt.Errorf("gagal membaca working directory untuk package: %w", err)
+		return ProjectModuleResolver{}, fmt.Errorf("failed to get the working directory for packages: %w", err)
 	}
 	return ProjectModuleResolver{RootDir: workingDirectory}, nil
 }
@@ -108,18 +108,20 @@ func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, ar
 		if r := recover(); r != nil {
 			switch x := r.(type) {
 			case BreakSignal:
-				err = fmt.Errorf("%s: break berada di luar loop", filename)
+				err = diagnosticAt(x.Position, "runtime error", "break is only valid inside a loop")
 			case ContinueSignal:
-				err = fmt.Errorf("%s: continue berada di luar loop", filename)
+				err = diagnosticAt(x.Position, "runtime error", "continue is only valid inside a loop")
 			case ReturnSignal:
-				err = fmt.Errorf("%s: return berada di luar fungsi", filename)
+				err = diagnosticAt(x.Position, "runtime error", "return is only valid inside a function")
+			case ThrowSignal:
+				err = thrownValueError(x.Value, x.Position)
 			default:
-				err = fmt.Errorf("%s: runtime panic: %v", filename, x)
+				err = fmt.Errorf("%s: internal runtime error: %v", filename, x)
 			}
 		}
 	}()
 	if resolver == nil {
-		return fmt.Errorf("%s: module resolver tidak boleh nil", filename)
+		return fmt.Errorf("%s: module resolver must not be nil", filename)
 	}
 	program, err := parseProgram(source, filename)
 	if err != nil {
@@ -132,30 +134,28 @@ func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, ar
 		programArgs: append([]string(nil), args...),
 		inputReader: bufio.NewReader(os.Stdin),
 	}
+	defer func() {
+		if closeErr := runtime.closeServers(); err == nil && closeErr != nil {
+			err = libraryCallError(closeErr)
+		}
+		if closeErr := runtime.closeSQLiteDatabases(); err == nil && closeErr != nil {
+			err = libraryCallError(closeErr)
+		}
+	}()
 	env := newProgramEnv(filename, runtime)
 	_, err = runtime.executeProgram(program, filename, env)
 	if err == nil {
-		err = runtime.waitForServers()
-	}
-	if closeErr := runtime.closeServers(); err == nil && closeErr != nil {
-		err = closeErr
-	}
-	if closeErr := runtime.closeSQLiteDatabases(); err == nil && closeErr != nil {
-		err = closeErr
+		err = libraryCallError(runtime.waitForServers())
 	}
 	return err
 }
 
 func parseProgram(source, filename string) (*Program, error) {
-	tokens, err := NewLexer(source).Lex()
+	tokens, err := newLexer(source, filename).Lex()
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
+		return nil, err
 	}
-	program, err := NewParser(tokens).Parse()
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", filename, err)
-	}
-	return program, nil
+	return newParser(tokens, filename).Parse()
 }
 
 func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
@@ -169,22 +169,24 @@ func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
 func (r *moduleRuntime) executeProgram(program *Program, filename string, env *Env) (map[string]interface{}, error) {
 	exports := map[string]interface{}{}
 	for _, stmt := range program.Statements {
+		originalStmt := stmt
+		stmt, position := sourcePositionOfStmt(stmt)
 		switch s := stmt.(type) {
 		case ImportStmt:
 			moduleExports, err := r.loadModule(filename, s.Source)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", filename, err)
+				return nil, addModuleLocation(err, position)
 			}
 			if s.Namespace != "" {
 				if strings.HasPrefix(s.Source, "std:") {
 					if existing, ok := env.Get(s.Namespace); ok {
 						namespace, ok := existing.(map[string]interface{})
 						if !ok {
-							return nil, fmt.Errorf("%s: %q sudah ada dan bukan namespace module", filename, s.Namespace)
+							return nil, addModuleLocation(fmt.Errorf("%q already exists and is not a module namespace", s.Namespace), position)
 						}
 						for name := range moduleExports {
 							if _, exists := namespace[name]; exists {
-								return nil, fmt.Errorf("%s: nama std.%s di-import lebih dari sekali", filename, name)
+								return nil, addModuleLocation(fmt.Errorf("std.%s is imported more than once", name), position)
 							}
 						}
 						for name, value := range moduleExports {
@@ -193,7 +195,7 @@ func (r *moduleRuntime) executeProgram(program *Program, filename string, env *E
 						continue
 					}
 				} else if _, exists := env.Get(s.Namespace); exists {
-					return nil, fmt.Errorf("%s: namespace import %q sudah dideklarasikan", filename, s.Namespace)
+					return nil, addModuleLocation(fmt.Errorf("namespace import %q is already declared", s.Namespace), position)
 				}
 				namespace := make(map[string]interface{}, len(moduleExports))
 				for name, value := range moduleExports {
@@ -206,13 +208,13 @@ func (r *moduleRuntime) executeProgram(program *Program, filename string, env *E
 			for _, binding := range s.Bindings {
 				value, ok := moduleExports[binding.Exported]
 				if !ok {
-					return nil, fmt.Errorf("%s: module %q tidak mengekspor %q", filename, s.Source, binding.Exported)
+					return nil, addModuleLocation(fmt.Errorf("module %q does not export %q", s.Source, binding.Exported), position)
 				}
 				if _, exists := bindings[binding.Local]; exists {
-					return nil, fmt.Errorf("%s: nama import %q digunakan lebih dari sekali", filename, binding.Local)
+					return nil, addModuleLocation(fmt.Errorf("import name %q is used more than once", binding.Local), position)
 				}
 				if env.HasLocal(binding.Local) {
-					return nil, fmt.Errorf("%s: nama import %q sudah dideklarasikan", filename, binding.Local)
+					return nil, addModuleLocation(fmt.Errorf("import name %q is already declared", binding.Local), position)
 				}
 				bindings[binding.Local] = value
 			}
@@ -223,23 +225,23 @@ func (r *moduleRuntime) executeProgram(program *Program, filename string, env *E
 		case ExportStmt:
 			name, err := exportedDeclarationName(s.Declaration)
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", filename, err)
+				return nil, addModuleLocation(err, position)
 			}
 			if _, exists := exports[name]; exists {
-				return nil, fmt.Errorf("%s: nama export %q dideklarasikan lebih dari sekali", filename, name)
+				return nil, addModuleLocation(fmt.Errorf("export name %q is declared more than once", name), position)
 			}
 			if err := execStmt(s.Declaration, env); err != nil {
-				return nil, fmt.Errorf("%s: %w", filename, err)
+				return nil, addRuntimeLocation(err, position)
 			}
 			value, ok := env.Get(name)
 			if !ok {
-				return nil, fmt.Errorf("%s: deklarasi export %q tidak ditemukan", filename, name)
+				return nil, addModuleLocation(fmt.Errorf("export declaration %q was not found", name), position)
 			}
 			exports[name] = value
 			continue
 		}
-		if err := execStmt(stmt, env); err != nil {
-			return nil, fmt.Errorf("%s: %w", filename, err)
+		if err := execStmt(originalStmt, env); err != nil {
+			return nil, addRuntimeLocation(err, position)
 		}
 	}
 	return exports, nil
@@ -252,7 +254,7 @@ func exportedDeclarationName(stmt Stmt) (string, error) {
 	case FunctionStmt:
 		return declaration.Name, nil
 	default:
-		return "", fmt.Errorf("export hanya mendukung deklarasi let atau function")
+		return "", fmt.Errorf("export only supports let or function declarations")
 	}
 }
 
@@ -266,7 +268,7 @@ func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]i
 		return nil, err
 	}
 	if module.ID == "" {
-		return nil, fmt.Errorf("module resolver mengembalikan id kosong untuk %q", specifier)
+		return nil, fmt.Errorf("module resolver returned an empty ID for %q", specifier)
 	}
 	if exports, ok := r.cache[module.ID]; ok {
 		return exports, nil
@@ -277,7 +279,7 @@ func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]i
 	}
 	if r.loading[module.ID] {
 		chain := append(append([]string{}, r.stack...), module.ID)
-		return nil, fmt.Errorf("cyclic import terdeteksi: %s", strings.Join(chain, " -> "))
+		return nil, fmt.Errorf("cyclic import detected: %s", strings.Join(chain, " -> "))
 	}
 
 	r.loading[module.ID] = true
@@ -305,6 +307,8 @@ func (r *moduleRuntime) loadModule(importerPath, specifier string) (map[string]i
 
 func execStmt(stmt Stmt, env *Env) error {
 	switch s := stmt.(type) {
+	case LocatedStmt:
+		return execLocatedStmt(s, env)
 	case BlockStmt:
 		return execBlock(&s, env)
 	case *BlockStmt:
@@ -325,19 +329,27 @@ func execStmt(stmt Stmt, env *Env) error {
 		env.Define(s.Name, &Function{Params: s.Params, Body: s.Body, Closure: env})
 		return nil
 	case ImportStmt:
-		return fmt.Errorf("import hanya boleh berada di top-level")
+		return fmt.Errorf("imports are only allowed at the top level")
 	case ExportStmt:
-		return fmt.Errorf("export hanya boleh berada di top-level")
+		return fmt.Errorf("exports are only allowed at the top level")
 	case BreakStmt:
 		panic(BreakSignal{})
 	case ContinueStmt:
 		panic(ContinueSignal{})
+	case ThrowStmt:
+		value, err := eval(s.Value, env)
+		if err != nil {
+			return err
+		}
+		panic(ThrowSignal{Value: value})
+	case TryStmt:
+		return execTryStmt(s, env, SourcePosition{})
 	case ReturnStmt:
 		v, err := eval(s.Value, env)
 		if err != nil {
 			return err
 		}
-		panic(ReturnSignal{v})
+		panic(ReturnSignal{Value: v})
 	case IfStmt:
 		c, err := eval(s.Cond, env)
 		if err != nil {
@@ -361,14 +373,14 @@ func execStmt(stmt Stmt, env *Env) error {
 		}
 		startNumber, err := numericValue(startValue)
 		if err != nil {
-			return fmt.Errorf("batas awal for: %w", err)
+			return fmt.Errorf("for loop start value: %w", err)
 		}
 		endNumber, err := numericValue(endValue)
 		if err != nil {
-			return fmt.Errorf("batas akhir for: %w", err)
+			return fmt.Errorf("for loop end value: %w", err)
 		}
 		if math.IsNaN(startNumber) || math.IsInf(startNumber, 0) || math.IsNaN(endNumber) || math.IsInf(endNumber, 0) {
-			return fmt.Errorf("batas for harus berupa angka finite")
+			return fmt.Errorf("for loop bounds must be finite numbers")
 		}
 		start := int(startNumber)
 		end := int(endNumber)
@@ -409,11 +421,81 @@ func execStmt(stmt Stmt, env *Env) error {
 		}
 		return nil
 	default:
-		return fmt.Errorf("statement tidak didukung: %T", stmt)
+		return fmt.Errorf("unsupported statement: %T", stmt)
 	}
 }
 
+func execLocatedStmt(stmt LocatedStmt, env *Env) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			switch signal := recovered.(type) {
+			case BreakSignal:
+				if signal.Position.Line == 0 {
+					signal.Position = stmt.Position
+				}
+				panic(signal)
+			case ContinueSignal:
+				if signal.Position.Line == 0 {
+					signal.Position = stmt.Position
+				}
+				panic(signal)
+			case ReturnSignal:
+				if signal.Position.Line == 0 {
+					signal.Position = stmt.Position
+				}
+				panic(signal)
+			case ThrowSignal:
+				if signal.Position.Line == 0 {
+					signal.Position = stmt.Position
+				}
+				panic(signal)
+			default:
+				err = diagnosticAt(stmt.Position, "internal error", fmt.Sprintf("internal runtime error: %v", recovered))
+			}
+		}
+	}()
+	if tryStmt, ok := stmt.Statement.(TryStmt); ok {
+		return addRuntimeLocation(execTryStmt(tryStmt, env, stmt.Position), stmt.Position)
+	}
+	return addRuntimeLocation(execStmt(stmt.Statement, env), stmt.Position)
+}
+
+func execTryStmt(stmt TryStmt, env *Env, position SourcePosition) error {
+	pendingErr, pendingSignal := execBlockCaptured(stmt.Body, env)
+	if thrown, ok := pendingSignal.(ThrowSignal); ok && stmt.CatchBody != nil {
+		catchEnv := NewEnv(env)
+		catchEnv.Define(stmt.CatchName, thrown.Value)
+		pendingErr, pendingSignal = execBlockCaptured(stmt.CatchBody, catchEnv)
+	} else if pendingErr != nil && stmt.CatchBody != nil {
+		catchEnv := NewEnv(env)
+		catchEnv.Define(stmt.CatchName, errorValue(pendingErr, position))
+		pendingErr, pendingSignal = execBlockCaptured(stmt.CatchBody, catchEnv)
+	}
+
+	if stmt.Finally != nil {
+		finallyErr, finallySignal := execBlockCaptured(stmt.Finally, env)
+		if finallyErr != nil || finallySignal != nil {
+			pendingErr, pendingSignal = finallyErr, finallySignal
+		}
+	}
+	if pendingSignal != nil {
+		panic(pendingSignal)
+	}
+	return pendingErr
+}
+
+func execBlockCaptured(block *BlockStmt, env *Env) (err error, signal interface{}) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			signal = recovered
+		}
+	}()
+	err = execBlock(block, env)
+	return err, nil
+}
+
 func assignTarget(target Expr, valueExpr Expr, env *Env) error {
+	target = unwrapLocatedExpr(target)
 	if err := validateMutationPath(target); err != nil {
 		return err
 	}
@@ -434,7 +516,7 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 		}
 		properties, ok := object.(map[string]interface{})
 		if !ok || properties == nil {
-			return fmt.Errorf("property hanya dapat diubah pada object")
+			return fmt.Errorf("properties can only be assigned on objects")
 		}
 		value, err := eval(valueExpr, env)
 		if err != nil {
@@ -465,7 +547,7 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 			return nil
 		case map[string]interface{}:
 			if object == nil {
-				return fmt.Errorf("object index tidak dapat diubah pada object null")
+				return fmt.Errorf("cannot assign an index on a null object")
 			}
 			value, err := eval(valueExpr, env)
 			if err != nil {
@@ -474,14 +556,15 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 			object[formatValue(index)] = value
 			return nil
 		default:
-			return fmt.Errorf("index hanya dapat diubah pada array atau object")
+			return fmt.Errorf("indices can only be assigned on arrays or objects")
 		}
 	default:
-		return fmt.Errorf("target assignment harus variable, property, atau index")
+		return fmt.Errorf("assignment target must be a variable, property, or index")
 	}
 }
 
 func validateMutationPath(target Expr) error {
+	target = unwrapLocatedExpr(target)
 	switch target := target.(type) {
 	case VariableExpr:
 		return nil
@@ -490,20 +573,20 @@ func validateMutationPath(target Expr) error {
 	case IndexExpr:
 		return validateMutationPath(target.Object)
 	default:
-		return fmt.Errorf("target assignment harus variable, property, atau index yang berawal dari variable")
+		return fmt.Errorf("assignment target must be a variable or a property/index path rooted in a variable")
 	}
 }
 
 func arrayAssignmentIndex(index interface{}, length int) (int, error) {
 	if !isNumeric(index) {
-		return 0, fmt.Errorf("index array harus berupa integer")
+		return 0, fmt.Errorf("array index must be an integer")
 	}
 	value, err := numericValue(index)
 	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || math.Trunc(value) != value {
-		return 0, fmt.Errorf("index array harus berupa integer")
+		return 0, fmt.Errorf("array index must be an integer")
 	}
 	if value < 0 || value >= float64(length) {
-		return 0, fmt.Errorf("index array di luar batas: %v (panjang %d)", value, length)
+		return 0, fmt.Errorf("array index %v is out of bounds (length %d)", value, length)
 	}
 	return int(value), nil
 }
@@ -550,13 +633,16 @@ func execBlock(b *BlockStmt, env *Env) (err error) {
 
 func eval(expr Expr, env *Env) (interface{}, error) {
 	switch e := expr.(type) {
+	case LocatedExpr:
+		value, err := eval(e.Expression, env)
+		return value, addRuntimeLocation(err, e.Position)
 	case LiteralExpr:
 		return e.Value, nil
 	case VariableExpr:
 		if v, ok := env.Get(e.Name); ok {
 			return v, nil
 		}
-		return nil, fmt.Errorf("variabel %q tidak ditemukan", e.Name)
+		return nil, fmt.Errorf("undefined variable %q", e.Name)
 	case ArrayExpr:
 		out := make([]interface{}, len(e.Items))
 		for i, x := range e.Items {
@@ -616,7 +702,7 @@ func eval(expr Expr, env *Env) (interface{}, error) {
 		}
 		return property(o, e.Name), nil
 	default:
-		return nil, fmt.Errorf("ekspresi tidak didukung")
+		return nil, fmt.Errorf("unsupported expression")
 	}
 }
 func evalBinary(e BinaryExpr, env *Env) (interface{}, error) {
@@ -681,7 +767,7 @@ func evalBinary(e BinaryExpr, env *Env) (interface{}, error) {
 			return nil, err
 		}
 		if right == 0 {
-			return nil, fmt.Errorf("pembagian dengan nol")
+			return nil, fmt.Errorf("division by zero")
 		}
 		return left / right, nil
 	case TokenPercent:
@@ -694,7 +780,7 @@ func evalBinary(e BinaryExpr, env *Env) (interface{}, error) {
 			return nil, err
 		}
 		if right == 0 {
-			return nil, fmt.Errorf("modulo dengan nol")
+			return nil, fmt.Errorf("modulo by zero")
 		}
 		return math.Mod(left, right), nil
 	case TokenEqualEqual:
@@ -721,7 +807,7 @@ func compareValues(left, right interface{}, op TokenKind) (bool, error) {
 	if leftString, ok := left.(string); ok {
 		rightString, ok := right.(string)
 		if !ok {
-			return false, fmt.Errorf("perbandingan string membutuhkan dua operand string")
+			return false, fmt.Errorf("string comparisons require two string operands")
 		}
 		switch op {
 		case TokenLess:
@@ -752,7 +838,7 @@ func compareValues(left, right interface{}, op TokenKind) (bool, error) {
 	case TokenGreaterEqual:
 		return leftNumber >= rightNumber, nil
 	default:
-		return false, fmt.Errorf("operator perbandingan tidak didukung")
+		return false, fmt.Errorf("unsupported comparison operator")
 	}
 }
 func evalCall(e CallExpr, env *Env) (interface{}, error) {
@@ -774,19 +860,21 @@ func evalCall(e CallExpr, env *Env) (interface{}, error) {
 func callValue(callee interface{}, args []interface{}) (interface{}, error) {
 	switch fn := callee.(type) {
 	case func([]interface{}) (interface{}, error):
-		return fn(args)
+		value, err := fn(args)
+		return value, libraryCallError(err)
 	case printStream:
-		return fn.call(args)
+		value, err := fn.call(args)
+		return value, libraryCallError(err)
 	case *Function:
 		return callFunction(fn, args)
 	default:
-		return nil, fmt.Errorf("nilai yang dipanggil bukan fungsi")
+		return nil, fmt.Errorf("value is not callable")
 	}
 }
 
 func callFunction(fn *Function, args []interface{}) (ret interface{}, err error) {
 	if len(args) != len(fn.Params) {
-		return nil, fmt.Errorf("fungsi menerima %d argumen, tapi %d diberikan", len(fn.Params), len(args))
+		return nil, fmt.Errorf("function expects %d argument(s), got %d", len(fn.Params), len(args))
 	}
 	child := NewEnv(fn.Closure)
 	for i, p := range fn.Params {
@@ -800,10 +888,10 @@ func callFunction(fn *Function, args []interface{}) (ret interface{}, err error)
 				err = nil
 			case BreakSignal:
 				ret = nil
-				err = fmt.Errorf("break tidak dapat keluar dari fungsi")
+				err = diagnosticAt(x.Position, "runtime error", "break cannot escape a function")
 			case ContinueSignal:
 				ret = nil
-				err = fmt.Errorf("continue tidak dapat keluar dari fungsi")
+				err = diagnosticAt(x.Position, "runtime error", "continue cannot escape a function")
 			default:
 				panic(r)
 			}

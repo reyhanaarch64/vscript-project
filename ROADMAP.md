@@ -10,14 +10,14 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 
 | tahap | status | ringkasan |
 |---|---|---|
-| 0. kontrak semantik | sebagian | perilaku utama sudah didokumentasikan di `SPEC.md`; cakupan test, diagnostik, dan beberapa keputusan desain masih perlu dituntaskan. |
+| 0. kontrak semantik | sebagian | perilaku utama sudah didokumentasikan di `SPEC.md`; cakupan test, diagnostik di jalur async/cleanup, dan beberapa keputusan desain masih perlu dituntaskan. |
 | 1. collection | sebagian | mutation array/object selesai; helper collection dan iterasi belum tersedia. |
 | 2. iterasi dan library data | belum dimulai | iterasi collection dan JSON decode belum tersedia. |
 | 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
-| 4. error handling | belum dimulai | `try`/`catch`/`throw` belum tersedia. |
+| 4. error handling | sebagian | `try`/`catch`/`throw` dan `finally` untuk error synchronous tersedia; error async dan stack trace belum ditangani penuh. |
 | 5. module dan package | sebagian | module dan package lokal selesai; konfigurasi project, lockfile, registry, dan downloader belum tersedia. |
-| 6. standard library dan CLI | sebagian | sebagian besar API sistem tersedia; exit control, beberapa kebijakan, dan integrasi CLI masih tersisa. |
-| 7. tooling | belum dimulai | REPL, formatter, test runner, debugger, dan linter belum tersedia. |
+| 6. standard library dan CLI | sebagian | sebagian besar API sistem serta `--help` tersedia; exit control, beberapa kebijakan, dan integrasi CLI berbasis subprocess masih tersisa. |
+| 7. tooling | sebagian | diagnostik CLI ringkas berkode dan `--help` sudah diperbarui; REPL, formatter, test runner, debugger, dan linter belum tersedia. |
 | 8. tipe data wajib dan fitur lanjutan | perencanaan | kebutuhan tipe data wajib sudah dicatat, tetapi desain final dan implementasi belum ada. |
 
 ## prinsip pengembangan
@@ -62,7 +62,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - `return` selalu meminta expression; belum ada `return` kosong untuk mengembalikan `null`.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
 - belum ada JSON decode, REPL, debugger, formatter, linter, atau test runner dari sisi bahasa.
-- error fatal menghentikan program; belum ada mekanisme `try`/`catch`/`throw`.
+- error lexical/syntax terjadi sebelum runtime; runtime/library synchronous dapat ditangkap. error top-level yang tidak ditangani menghentikan program. callback HTTP asynchronous tidak bisa ditangkap oleh script.
 - runtime menggunakan `nil` Go untuk merepresentasikan `null`; belum ada tipe nilai khusus atau type checking statis.
 - tidak ada string interpolation atau standard string/array/object methods.
 
@@ -78,9 +78,9 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - [~] assignment ke nama tak dikenal saat ini membuat variable baru dan perilaku itu didokumentasikan; perubahan agar assignment tak dikenal error belum diputuskan.
 - [~] batas fractional saat ini dipotong menjadi integer dan sudah didokumentasikan; keputusan untuk mewajibkan integer masih terbuka.
 - [x] aturan truthiness, perbandingan campuran tipe, `+` pada string, dan equality object/array sudah didokumentasikan di `SPEC.md`.
-- pastikan error lexer/parser/runtime selalu membawa nama file; tambahkan lokasi token untuk error runtime jika informasi lokasi AST sudah tersedia.
+- [~] error lexer/parser/runtime dan pemanggilan library synchronous menyertakan file, baris, dan kolom; jalur async/cleanup belum selalu memiliki source location.
 - cegah konversi float `NaN`/`Inf` menjadi loop/index yang tidak valid; validasi semua jalur numeric yang mengubah angka menjadi integer.
-- tentukan format pesan error yang stabil secukupnya untuk CLI, tanpa menjadikan teks pesan sebagai API publik.
+- [x] format CLI menggunakan kode error dan satu baris pesan; teks pesan tetap bukan API publik.
 
 **kriteria selesai:**
 
@@ -161,16 +161,18 @@ person.name = "hana";
 
 **pekerjaan:**
 
-- desain syntax `try`/`catch`/`throw`; tentukan bentuk nilai error (minimal `message`, dan idealnya `type`).
-- bedakan error yang dilempar program dari error runtime/library.
-- error yang tidak ditangani harus tetap berakhir dengan status CLI non-zero dan menampilkan lokasi.
-- jangan menangkap error secara diam-diam atau mengubah error menjadi `null`.
+- [x] bedakan kategori diagnostik lexical, syntax, runtime, module/import, library, dan internal dengan kode error CLI.
+- [x] error tak tertangani menghasilkan exit status non-zero; error synchronous menampilkan lokasi source jika tersedia.
+- [x] dukung `try`/`catch (error)`/`throw expression` dan `finally` opsional, termasuk cleanup pada `return`, `break`, `continue`, dan error.
+- [x] bedakan nilai yang dilempar program dari error runtime/library; error runtime/library ditangkap sebagai object bertipe dengan kode dan lokasi, sementara nilai custom diteruskan apa adanya.
+- [~] error async dan cleanup belum selalu membawa lokasi source.
+- [x] error hanya ditangkap oleh blok `catch` eksplisit; nilai error tidak diubah menjadi `null`.
 - evaluasi stack trace function sederhana jika dapat dilakukan tanpa membuat runtime sulit dirawat.
 
 **kriteria selesai:**
 
-- tes nested try/catch, rethrow, error dari function, error built-in (filesystem/http/json), dan error yang tidak tertangani.
-- resource/file/network cleanup tetap benar pada jalur error.
+- [~] tes mencakup nested try/catch, rethrow, runtime/library error, throw tak tertangani, dan `finally` pada control flow; cakupan library dan HTTP asynchronous masih perlu diperluas.
+- [~] `finally` tetap berjalan pada error tak tertangani dan sudah dites lewat cleanup file; tes cleanup resource/network yang lebih luas masih diperlukan.
 
 ### tahap 5: module dan project layout — selesai untuk module lokal
 
@@ -227,6 +229,7 @@ person.name = "hana";
 **pekerjaan:**
 
 - [x] argumen program tersedia melalui `std.os.args()` dan filename source melalui `__file`.
+- [x] `geats --help` dan `geats -h` menampilkan panduan bahasa inggris; diagnostic CLI memakai kode error dan warna merah di terminal interaktif.
 - pertimbangkan `exit(code)` dan process status hanya dengan aturan cleanup yang aman dan tes CLI.
 - tinjau filesystem built-in agar error permission dibedakan dari file tidak ada; saat ini `exists`, `isFile`, dan `isDir` bisa menghasilkan `false` untuk beragam error `stat`.
 - tetapkan kebijakan path relatif: relative terhadap working directory atau directory file `.gts`; rekomendasi awal adalah working directory dan dokumentasikan.
@@ -234,7 +237,7 @@ person.name = "hana";
 
 **kriteria selesai:**
 
-- integrasi test CLI memakai subprocess dan temporary directory.
+- [~] CLI dites dengan temporary source files untuk help, exit status, lokasi syntax/runtime/library/import, dan output plain; test subprocess CLI end-to-end masih perlu ditambahkan.
 - perilaku exit code, stdout/stderr, argumen, stdin, dan file path tercakup.
 
 ### tahap 7: tooling pengembangan
@@ -243,6 +246,9 @@ person.name = "hana";
 
 **pekerjaan:**
 
+- [x] tampilkan error CLI satu baris dalam bahasa inggris dengan kode dan lokasi filename/baris/kolom untuk error syntax, runtime, import, serta pemanggilan library synchronous.
+- [x] sediakan `geats --help` dan `geats -h` dengan panduan bahasa inggris.
+- [x] gunakan warna merah untuk error di terminal interaktif, tanpa escape code pada output non-terminal atau saat `NO_COLOR` diatur.
 - REPL dengan state session dan error yang tidak mematikan sesi.
 - formatter dengan aturan style kanonis; formatter harus idempotent.
 - test runner bahasa dengan assertion API yang kecil dan laporan pass/fail.

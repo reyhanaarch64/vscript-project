@@ -15,21 +15,21 @@ func sqliteModule(runtime *moduleRuntime) map[string]interface{} {
 	return map[string]interface{}{
 		"open": func(args []interface{}) (interface{}, error) {
 			if len(args) != 1 {
-				return nil, fmt.Errorf("std.sqlite.open(path) membutuhkan 1 argumen")
+				return nil, fmt.Errorf("std.sqlite.open(path) requires 1 argument")
 			}
 			path, ok := args[0].(string)
 			if !ok || path == "" {
-				return nil, fmt.Errorf("path std.sqlite.open() harus berupa string yang tidak kosong")
+				return nil, fmt.Errorf("std.sqlite.open() path must be a non-empty string")
 			}
 			conn, err := sql.Open("sqlite", path)
 			if err != nil {
-				return nil, fmt.Errorf("gagal membuka database SQLite %q: %w", path, err)
+				return nil, fmt.Errorf("failed to open SQLite database %q: %w", path, err)
 			}
 			conn.SetMaxOpenConns(1)
 			conn.SetMaxIdleConns(1)
 			if err := conn.Ping(); err != nil {
 				_ = conn.Close()
-				return nil, fmt.Errorf("gagal membuka database SQLite %q: %w", path, err)
+				return nil, fmt.Errorf("failed to open SQLite database %q: %w", path, err)
 			}
 			database := &sqliteDBValue{
 				conn:         conn,
@@ -63,22 +63,22 @@ func (db *sqliteDBValue) property(name string) interface{} {
 			db.mu.Lock()
 			defer db.mu.Unlock()
 			if db.closed {
-				return nil, fmt.Errorf("database SQLite sudah ditutup")
+				return nil, fmt.Errorf("SQLite database is closed")
 			}
 			if len(db.transactions) > 0 {
-				return nil, fmt.Errorf("gunakan handle transaction selama transaksi aktif")
+				return nil, fmt.Errorf("use the transaction handle while a transaction is active")
 			}
 			result, err := db.conn.Exec(query, params...)
 			if err != nil {
-				return nil, fmt.Errorf("SQLite exec gagal: %w", err)
+				return nil, fmt.Errorf("SQLite exec failed: %w", err)
 			}
 			lastInsertID, err := result.LastInsertId()
 			if err != nil {
-				return nil, fmt.Errorf("gagal membaca last insert id: %w", err)
+				return nil, fmt.Errorf("failed to read last insert ID: %w", err)
 			}
 			rowsAffected, err := result.RowsAffected()
 			if err != nil {
-				return nil, fmt.Errorf("gagal membaca jumlah row terdampak: %w", err)
+				return nil, fmt.Errorf("failed to read affected row count: %w", err)
 			}
 			return map[string]interface{}{
 				"lastInsertId": float64(lastInsertID),
@@ -94,24 +94,24 @@ func (db *sqliteDBValue) property(name string) interface{} {
 			db.mu.Lock()
 			defer db.mu.Unlock()
 			if db.closed {
-				return nil, fmt.Errorf("database SQLite sudah ditutup")
+				return nil, fmt.Errorf("SQLite database is closed")
 			}
 			if len(db.transactions) > 0 {
-				return nil, fmt.Errorf("gunakan handle transaction selama transaksi aktif")
+				return nil, fmt.Errorf("use the transaction handle while a transaction is active")
 			}
 			return sqliteQueryRows(db.conn, query, params)
 		}
 	case "begin":
 		return func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("database.begin() tidak menerima argumen")
+				return nil, fmt.Errorf("database.begin() does not accept arguments")
 			}
 			return db.begin()
 		}
 	case "close":
 		return func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("database.close() tidak menerima argumen")
+				return nil, fmt.Errorf("database.close() does not accept arguments")
 			}
 			return nil, db.close()
 		}
@@ -124,14 +124,14 @@ func (db *sqliteDBValue) begin() (*sqliteTxValue, error) {
 	db.mu.Lock()
 	defer db.mu.Unlock()
 	if db.closed {
-		return nil, fmt.Errorf("database SQLite sudah ditutup")
+		return nil, fmt.Errorf("SQLite database is closed")
 	}
 	if len(db.transactions) > 0 {
-		return nil, fmt.Errorf("database SQLite sudah memiliki transaksi aktif")
+		return nil, fmt.Errorf("SQLite database already has an active transaction")
 	}
 	tx, err := db.conn.Begin()
 	if err != nil {
-		return nil, fmt.Errorf("gagal memulai transaksi SQLite: %w", err)
+		return nil, fmt.Errorf("failed to begin SQLite transaction: %w", err)
 	}
 	transaction := &sqliteTxValue{database: db, tx: tx}
 	db.transactions[transaction] = struct{}{}
@@ -186,19 +186,19 @@ func (tx *sqliteTxValue) property(name string) interface{} {
 			tx.mu.Lock()
 			defer tx.mu.Unlock()
 			if tx.done {
-				return nil, fmt.Errorf("transaksi SQLite sudah selesai")
+				return nil, fmt.Errorf("SQLite transaction has already completed")
 			}
 			result, err := tx.tx.Exec(query, params...)
 			if err != nil {
-				return nil, fmt.Errorf("SQLite transaction exec gagal: %w", err)
+				return nil, fmt.Errorf("SQLite transaction exec failed: %w", err)
 			}
 			lastInsertID, err := result.LastInsertId()
 			if err != nil {
-				return nil, fmt.Errorf("gagal membaca last insert id: %w", err)
+				return nil, fmt.Errorf("failed to read last insert ID: %w", err)
 			}
 			rowsAffected, err := result.RowsAffected()
 			if err != nil {
-				return nil, fmt.Errorf("gagal membaca jumlah row terdampak: %w", err)
+				return nil, fmt.Errorf("failed to read affected row count: %w", err)
 			}
 			return map[string]interface{}{
 				"lastInsertId": float64(lastInsertID),
@@ -214,21 +214,21 @@ func (tx *sqliteTxValue) property(name string) interface{} {
 			tx.mu.Lock()
 			defer tx.mu.Unlock()
 			if tx.done {
-				return nil, fmt.Errorf("transaksi SQLite sudah selesai")
+				return nil, fmt.Errorf("SQLite transaction has already completed")
 			}
 			return sqliteQueryRows(tx.tx, query, params)
 		}
 	case "commit":
 		return func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("transaction.commit() tidak menerima argumen")
+				return nil, fmt.Errorf("transaction.commit() does not accept arguments")
 			}
 			return nil, tx.finish(true)
 		}
 	case "rollback":
 		return func(args []interface{}) (interface{}, error) {
 			if len(args) != 0 {
-				return nil, fmt.Errorf("transaction.rollback() tidak menerima argumen")
+				return nil, fmt.Errorf("transaction.rollback() does not accept arguments")
 			}
 			return nil, tx.finish(false)
 		}
@@ -260,18 +260,18 @@ type sqliteQueryer interface {
 
 func sqliteStatementArgs(operation string, args []interface{}) (string, []interface{}, error) {
 	if len(args) < 1 || len(args) > 2 {
-		return "", nil, fmt.Errorf("database.%s(query, params?) membutuhkan 1 atau 2 argumen", operation)
+		return "", nil, fmt.Errorf("database.%s(query, params?) requires 1 or 2 arguments", operation)
 	}
 	query, ok := args[0].(string)
 	if !ok || query == "" {
-		return "", nil, fmt.Errorf("query SQLite harus berupa string yang tidak kosong")
+		return "", nil, fmt.Errorf("SQLite query must be a non-empty string")
 	}
 	if len(args) == 1 {
 		return query, nil, nil
 	}
 	values, ok := args[1].([]interface{})
 	if !ok {
-		return "", nil, fmt.Errorf("parameter query SQLite harus berupa array")
+		return "", nil, fmt.Errorf("SQLite query parameters must be an array")
 	}
 	params := make([]interface{}, len(values))
 	for i, value := range values {
@@ -283,7 +283,7 @@ func sqliteStatementArgs(operation string, args []interface{}) (string, []interf
 		case float32:
 			params[i] = float64(value)
 		default:
-			return "", nil, fmt.Errorf("parameter SQLite ke-%d harus berupa null, boolean, angka, atau string", i+1)
+			return "", nil, fmt.Errorf("SQLite parameter %d must be null, boolean, number, or string", i+1)
 		}
 	}
 	return query, params, nil
@@ -292,12 +292,12 @@ func sqliteStatementArgs(operation string, args []interface{}) (string, []interf
 func sqliteQueryRows(queryer sqliteQueryer, query string, params []interface{}) ([]interface{}, error) {
 	rows, err := queryer.Query(query, params...)
 	if err != nil {
-		return nil, fmt.Errorf("SQLite query gagal: %w", err)
+		return nil, fmt.Errorf("SQLite query failed: %w", err)
 	}
 	defer rows.Close()
 	columns, err := rows.Columns()
 	if err != nil {
-		return nil, fmt.Errorf("gagal membaca kolom query SQLite: %w", err)
+		return nil, fmt.Errorf("failed to read SQLite query columns: %w", err)
 	}
 	result := make([]interface{}, 0)
 	values := make([]interface{}, len(columns))
@@ -307,7 +307,7 @@ func sqliteQueryRows(queryer sqliteQueryer, query string, params []interface{}) 
 	}
 	for rows.Next() {
 		if err := rows.Scan(destinations...); err != nil {
-			return nil, fmt.Errorf("gagal membaca row SQLite: %w", err)
+			return nil, fmt.Errorf("failed to read SQLite row: %w", err)
 		}
 		record := make(map[string]interface{}, len(columns))
 		for i, column := range columns {
@@ -320,7 +320,7 @@ func sqliteQueryRows(queryer sqliteQueryer, query string, params []interface{}) 
 		result = append(result, record)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("gagal membaca hasil query SQLite: %w", err)
+		return nil, fmt.Errorf("failed to read SQLite query results: %w", err)
 	}
 	return result, nil
 }
@@ -338,7 +338,7 @@ func sqliteResultValue(value interface{}) (interface{}, error) {
 	case time.Time:
 		return value.Format(time.RFC3339Nano), nil
 	default:
-		return nil, fmt.Errorf("tipe hasil SQLite tidak didukung: %T", value)
+		return nil, fmt.Errorf("unsupported SQLite result type: %T", value)
 	}
 }
 

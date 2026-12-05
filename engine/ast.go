@@ -58,6 +58,21 @@ type ContinueStmt struct{}
 
 func (ContinueStmt) stmtNode() {}
 
+type ThrowStmt struct {
+	Value Expr
+}
+
+func (ThrowStmt) stmtNode() {}
+
+type TryStmt struct {
+	Body      *BlockStmt
+	CatchName string
+	CatchBody *BlockStmt
+	Finally   *BlockStmt
+}
+
+func (TryStmt) stmtNode() {}
+
 type ReturnStmt struct{ Value Expr }
 
 func (ReturnStmt) stmtNode() {}

@@ -57,7 +57,7 @@ std.fs.writeFile(%q, std.json.encode(result));
 		t.Fatalf("got %s, want %s", got, want)
 	}
 	if err := Run(`import { add } from "./math"; let value = privateValue;`, mainPath); err == nil ||
-		!strings.Contains(err.Error(), `variabel "privateValue" tidak ditemukan`) {
+		!strings.Contains(err.Error(), `undefined variable "privateValue"`) {
 		t.Fatalf("private module value should not be visible to importer, got %v", err)
 	}
 }
@@ -114,7 +114,7 @@ func TestModuleErrorsAreReported(t *testing.T) {
 		{
 			name:        "missing module",
 			source:      `import { value } from "./missing";`,
-			wantMessage: "gagal menyelesaikan module",
+			wantMessage: "failed to resolve module",
 		},
 		{
 			name: "missing export",
@@ -122,7 +122,7 @@ func TestModuleErrorsAreReported(t *testing.T) {
 				"module.gts": `let privateValue = 1;`,
 			},
 			source:      `import { privateValue } from "./module";`,
-			wantMessage: `tidak mengekspor "privateValue"`,
+			wantMessage: `does not export "privateValue"`,
 		},
 		{
 			name: "cyclic import",
@@ -131,12 +131,12 @@ func TestModuleErrorsAreReported(t *testing.T) {
 				"b.gts": `import { a } from "./a"; export let b = 2;`,
 			},
 			source:      `import { a } from "./a";`,
-			wantMessage: "cyclic import terdeteksi",
+			wantMessage: "cyclic import detected",
 		},
 		{
 			name:        "missing package",
 			source:      `import { value } from "example-package";`,
-			wantMessage: ".geats_modules tidak ditemukan",
+			wantMessage: ".geats_modules was not found",
 		},
 		{
 			name: "duplicate local import",
@@ -144,7 +144,7 @@ func TestModuleErrorsAreReported(t *testing.T) {
 				"module.gts": `export let first = 1; export let second = 2;`,
 			},
 			source:      `import { first as value, second as value } from "./module";`,
-			wantMessage: `nama import "value" digunakan lebih dari sekali`,
+			wantMessage: `import name "value" is used more than once`,
 		},
 		{
 			name: "duplicate export",
@@ -152,7 +152,7 @@ func TestModuleErrorsAreReported(t *testing.T) {
 				"module.gts": `export let value = 1; export let value = 2;`,
 			},
 			source:      `import { value } from "./module";`,
-			wantMessage: `nama export "value" dideklarasikan lebih dari sekali`,
+			wantMessage: `export name "value" is declared more than once`,
 		},
 		{
 			name: "import collision",
@@ -160,7 +160,7 @@ func TestModuleErrorsAreReported(t *testing.T) {
 				"module.gts": `export let value = 1;`,
 			},
 			source:      `let value = 2; import { value } from "./module";`,
-			wantMessage: `nama import "value" sudah dideklarasikan`,
+			wantMessage: `import name "value" is already declared`,
 		},
 		{
 			name: "nested import",
@@ -168,7 +168,7 @@ func TestModuleErrorsAreReported(t *testing.T) {
 				"module.gts": `export let value = 1;`,
 			},
 			source:      `if true { import { value } from "./module"; }`,
-			wantMessage: "import hanya boleh berada di top-level",
+			wantMessage: "imports are only allowed at the top level",
 		},
 	}
 	for _, test := range tests {
@@ -206,7 +206,7 @@ type mapModuleResolver map[string]ModuleSource
 func (r mapModuleResolver) Resolve(_, specifier string) (ModuleSource, error) {
 	module, ok := r[specifier]
 	if !ok {
-		return ModuleSource{}, fmt.Errorf("module tidak ditemukan: %s", specifier)
+		return ModuleSource{}, fmt.Errorf("module not found: %s", specifier)
 	}
 	return module, nil
 }

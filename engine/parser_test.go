@@ -20,11 +20,13 @@ else { print("other"); }
 	if len(program.Statements) != 2 {
 		t.Fatalf("got %d statements", len(program.Statements))
 	}
-	outer, ok := program.Statements[1].(IfStmt)
+	outerStatement, _ := sourcePositionOfStmt(program.Statements[1])
+	outer, ok := outerStatement.(IfStmt)
 	if !ok || outer.Else == nil || len(outer.Else.Statements) != 1 {
 		t.Fatal("else-if tidak diparse sebagai nested if")
 	}
-	if _, ok := outer.Else.Statements[0].(IfStmt); !ok {
+	nestedStatement, _ := sourcePositionOfStmt(outer.Else.Statements[0])
+	if _, ok := nestedStatement.(IfStmt); !ok {
 		t.Fatal("nested statement bukan IfStmt")
 	}
 }
