@@ -78,6 +78,22 @@ let hasName = hasKey(person, "name");
 
 `contains(array, value)` membandingkan nilai secara mendalam. `slice` mendukung index negatif dari akhir dan men-clamp batas ke panjang array; jika end sebelum start, hasilnya array kosong.
 
+array dan object juga dapat diiterasi langsung:
+
+```geats
+let values = [10, 20, 30];
+for index, value in values {
+    print(index, value);
+}
+
+let person = { "name": "rei", "active": true };
+for key, value in person {
+    print(key, value); // key diproses dalam urutan alfabetis
+}
+```
+
+iterasi collection memakai snapshot dangkal yang dibuat sebelum loop dimulai. perubahan array/object di dalam loop tidak mengubah daftar elemen yang diiterasi.
+
 ## input/output inti
 
 `input(prompt?)` membaca satu baris dari stdin tanpa perlu import. prompt opsional ditulis ke stdout tanpa newline. EOF mengembalikan `null`; baris terakhir tetap dikembalikan walau tidak diakhiri newline.
@@ -167,7 +183,16 @@ print("hasil:", std.math.sqrt(81));
 let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
 ```
 
-module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON encode melalui `std.json.encode`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, dan database SQLite melalui `std.sqlite.*`.
+module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON melalui `std.json.encode` dan `std.json.decode`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, dan database SQLite melalui `std.sqlite.*`.
+
+`std.json.decode(text)` mengubah string JSON menjadi nilai Geats, termasuk array/object bersarang. input invalid menghasilkan error yang berisi offset byte jika tersedia:
+
+```geats
+import std from "std:json";
+
+let value = std.json.decode("{\"name\":\"rei\",\"scores\":[10,20]}");
+print(value.name, value.scores[0]);
+```
 
 ### database SQLite
 

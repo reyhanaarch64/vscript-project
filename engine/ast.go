@@ -35,10 +35,12 @@ type IfStmt struct {
 func (IfStmt) stmtNode() {}
 
 type ForStmt struct {
-	Name  string
-	Start Expr
-	End   Expr
-	Body  *BlockStmt
+	Name      string
+	ValueName string
+	Start     Expr
+	End       Expr
+	Iterable  Expr
+	Body      *BlockStmt
 }
 
 func (ForStmt) stmtNode() {}

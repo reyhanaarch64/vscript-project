@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"sync"
 )
@@ -382,6 +383,9 @@ func execStmt(stmt Stmt, env *Env) error {
 		}
 		return nil
 	case ForStmt:
+		if s.Iterable != nil {
+			return execForEach(s, env)
+		}
 		startValue, err := eval(s.Start, env)
 		if err != nil {
 			return err
@@ -442,6 +446,66 @@ func execStmt(stmt Stmt, env *Env) error {
 	default:
 		return fmt.Errorf("unsupported statement: %T", stmt)
 	}
+}
+
+func execForEach(stmt ForStmt, env *Env) error {
+	value, err := eval(stmt.Iterable, env)
+	if err != nil {
+		return err
+	}
+	if items, ok := arrayValues(value); ok {
+		snapshot := append([]interface{}(nil), items...)
+		for index, item := range snapshot {
+			if stmt.ValueName == "" {
+				env.Define(stmt.Name, item)
+			} else {
+				env.Define(stmt.Name, float64(index))
+				env.Define(stmt.ValueName, item)
+			}
+			control, err := executeLoopBody(stmt.Body, env)
+			if err != nil {
+				return err
+			}
+			if control == 2 {
+				break
+			}
+		}
+		return nil
+	}
+
+	object, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("for loop value must be an array or object")
+	}
+	if stmt.ValueName == "" {
+		return fmt.Errorf("object iteration requires key and value variables")
+	}
+
+	keys := make([]string, 0, len(object))
+	for key := range object {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	type objectEntry struct {
+		key   string
+		value interface{}
+	}
+	snapshot := make([]objectEntry, len(keys))
+	for index, key := range keys {
+		snapshot[index] = objectEntry{key: key, value: object[key]}
+	}
+	for _, entry := range snapshot {
+		env.Define(stmt.Name, entry.key)
+		env.Define(stmt.ValueName, entry.value)
+		control, err := executeLoopBody(stmt.Body, env)
+		if err != nil {
+			return err
+		}
+		if control == 2 {
+			break
+		}
+	}
+	return nil
 }
 
 func execLocatedStmt(stmt LocatedStmt, env *Env) (err error) {

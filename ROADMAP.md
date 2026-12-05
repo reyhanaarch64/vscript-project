@@ -12,7 +12,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 |---|---|---|
 | 0. kontrak semantik | selesai | scope, assignment variable, range fractional, diagnostik, dan batas konversi angka sudah ditetapkan, didokumentasikan, dan dites. |
 | 1. collection | selesai | mutasi, helper array, dan utility object tersedia dengan perilaku alias/order yang terdokumentasi. |
-| 2. iterasi dan library data | belum dimulai | iterasi collection dan JSON decode belum tersedia. |
+| 2. iterasi dan library data | selesai | iterasi array/object deterministik dan `std.json.decode` tersedia dan dites. |
 | 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
 | 5. module dan package | sebagian | module dan package lokal selesai; konfigurasi project, lockfile, registry, dan downloader belum tersedia. |
@@ -37,13 +37,13 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - array menyediakan `push`, `pop`, `contains`, `join`, dan `slice`; object menyediakan `keys`, `values`, dan `hasKey`.
 - deklarasi variable memakai `let`, assignment variable, dan function declaration bernama.
 - function memiliki parameter positional dengan jumlah argumen yang harus sama persis, closure, recursion, dan `return`.
-- `if`/`else if`/`else`, `for` dengan range integer inklusif, `while`, `break`, dan `continue`.
+- `if`/`else if`/`else`, `for` dengan range integer inklusif atau iterasi array/object, `while`, `break`, dan `continue`.
 - operator unary `!`, `+`, `-`; aritmatika `+`, `-`, `*`, `/`, `%`; equality; perbandingan; dan boolean `&&`/`||`.
 - short-circuit untuk `&&`/`||`; hasil operator tersebut boolean.
 - akses array/string dengan index, akses object dengan key, dan property `length` untuk string, array, dan object.
 - standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
 - input/output dasar adalah fitur inti tanpa import: `input(prompt?)` membaca stdin; `print(...)` dan `print.out(...)` menulis ke stdout; `print.err(...)` menulis ke stderr.
-- filesystem, path, JSON encode, environment variable, dan waktu tersedia masing-masing melalui `std.fs`, `std.path`, `std.json`, `std.env`, dan `std.time`.
+- filesystem, path, JSON encode/decode, environment variable, dan waktu tersedia masing-masing melalui `std.fs`, `std.path`, `std.json`, `std.env`, dan `std.time`.
 - HTTP client `std.HttpReq(method, url, body?, headers?)` menghasilkan object `status`, `body`, `ok`, dan `headers`.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
@@ -57,12 +57,12 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - deklarasi `let` di dalam `if`, loop, atau block biasa memakai environment yang sama dengan scope luar. tidak ada block scope terpisah.
 - assignment ke nama yang belum ada membuat variable baru di environment saat ini, bukan menghasilkan undefined-variable error.
 - array dan object mendukung assignment langsung ke elemen/index/property, termasuk nested mutation.
-- `for` hanya menerima batas range numeric dan inklusif; belum bisa iterasi langsung array atau object.
+- iterasi collection mengevaluasi iterable sekali dan memakai snapshot dangkal; iterasi object memproses key dalam urutan alfabetis.
 - batas `for` fractional dipotong menuju nol; perilaku ini didokumentasikan dan dipertahankan sebagai kontrak semantik.
 - function hanya declaration bernama; belum ada function expression/lambda, default argument, atau variadic parameter.
 - `return` selalu meminta expression; belum ada `return` kosong untuk mengembalikan `null`.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
-- belum ada JSON decode, REPL, debugger, formatter, linter, atau test runner dari sisi bahasa.
+- belum ada REPL, debugger, formatter, linter, atau test runner dari sisi bahasa.
 - error lexical/syntax terjadi sebelum runtime; runtime/library synchronous dapat ditangkap. error top-level yang tidak ditangani menghentikan program. callback HTTP asynchronous tidak bisa ditangkap oleh script.
 - runtime menggunakan `nil` Go untuk merepresentasikan `null`; belum ada tipe nilai khusus atau type checking statis.
 - tidak ada string interpolation atau standard string/array/object methods.
@@ -120,24 +120,24 @@ person.name = "hana";
 - [x] tes mencakup mutasi lewat alias/function, array kosong, kesetaraan nested, boundary `slice`, dan validasi argumen.
 - [x] dokumentasi menjelaskan perilaku mutasi, aliasing, dan urutan hasil object utility.
 
-### tahap 2: iterasi collection dan library data
+### tahap 2: iterasi collection dan library data — selesai
 
 **tujuan:** membuat loop dan konversi data umum terasa natural.
 
 **pekerjaan:**
 
-- tambahkan iterasi array, misalnya `for item in items { ... }`.
-- tentukan akses index selama iterasi; opsi: `for index, item in items`, atau built-in `enumerate`.
-- tambahkan `for key, value in object` hanya setelah urutan object dan binding variable loop ditetapkan.
-- tambahkan `jsonDecode(text)` untuk menghasilkan nested array/object/number/string/boolean/null.
-- pastikan angka hasil JSON tetap numeric runtime, dan error JSON mencantumkan offset atau lokasi jika tersedia.
-- tambahkan built-in konversi seperlunya (`string`, `number`, `typeOf`) hanya setelah kebijakan konversi disepakati.
+- [x] tambahkan `for item in items` dan `for index, item in items` untuk array; index dimulai dari 0.
+- [x] tambahkan `for key, value in object` dengan urutan key alfabetis; object mewajibkan dua variable loop.
+- [x] tetapkan iterasi sebagai snapshot dangkal yang dibuat setelah ekspresi iterable dievaluasi sekali.
+- [x] tambahkan `std.json.decode(text)` untuk nested array/object/number/string/boolean/null.
+- [x] pastikan angka hasil JSON menjadi number runtime dan error syntax menyertakan byte offset jika tersedia.
+- konversi umum (`string`, `number`, `typeOf`) ditunda sampai kebijakan konversi disepakati; tidak diperlukan untuk kriteria selesai tahap ini.
 
 **kriteria selesai:**
 
-- tes untuk collection kosong, satu elemen, nested, loop break/continue, dan variable loop.
-- JSON decode dites untuk seluruh tipe JSON, unicode, nested structure, dan input invalid.
-- hasil `jsonDecode(json(value))` setara secara struktural dengan `value` untuk tipe yang didukung.
+- [x] tes untuk collection kosong, satu elemen, nested, loop break/continue, snapshot, dan variable loop.
+- [x] JSON decode dites untuk seluruh tipe JSON, unicode, nested structure, dan input invalid.
+- [x] hasil `std.json.decode(std.json.encode(value))` setara secara struktural dengan `value` untuk tipe yang didukung.
 
 ### tahap 3: string dan fungsi
 

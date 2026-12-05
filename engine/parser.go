@@ -281,6 +281,17 @@ func (p *Parser) forStmt() (Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	valueName := ""
+	if p.match(TokenComma) {
+		value, err := p.consumeIdent("second loop variable")
+		if err != nil {
+			return nil, err
+		}
+		if value.Text == name.Text {
+			return nil, p.errorAt(value, "loop variables must have different names")
+		}
+		valueName = value.Text
+	}
 	if !p.matchIdent("in") {
 		return nil, p.errorf("expected 'in'")
 	}
@@ -288,18 +299,25 @@ func (p *Parser) forStmt() (Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	if _, err := p.consume(TokenRange, ".."); err != nil {
-		return nil, err
-	}
-	end, err := p.expression()
-	if err != nil {
-		return nil, err
+	if p.match(TokenRange) {
+		if valueName != "" {
+			return nil, p.errorf("range loops accept only one loop variable")
+		}
+		end, err := p.expression()
+		if err != nil {
+			return nil, err
+		}
+		body, err := p.block()
+		if err != nil {
+			return nil, err
+		}
+		return ForStmt{Name: name.Text, Start: start, End: end, Body: body}, nil
 	}
 	body, err := p.block()
 	if err != nil {
 		return nil, err
 	}
-	return ForStmt{Name: name.Text, Start: start, End: end, Body: body}, nil
+	return ForStmt{Name: name.Text, ValueName: valueName, Iterable: start, Body: body}, nil
 }
 
 func (p *Parser) whileStmt() (Stmt, error) {

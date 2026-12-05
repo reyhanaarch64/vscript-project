@@ -55,6 +55,10 @@ function greet(person) {
 - conditional memakai `if`, `else if`, dan `else`.
 - `while condition { ... }` mengulang selama condition truthy.
 - `for name in start..end { ... }` mengiterasi range integer inklusif. range menurun didukung. batas fractional dipotong menuju nol; hasil konversi harus finite dan muat dalam signed integer runtime, kalau tidak runtime menghasilkan error.
+- `for item in array { ... }` mengiterasi nilai array. `for index, item in array { ... }` mengikat index 0-based dan nilai.
+- `for key, value in object { ... }` mengiterasi pasangan object berdasarkan key dalam urutan alfabetis yang deterministik. iterasi object wajib menggunakan dua variable.
+- ekspresi iterable dievaluasi sekali dan loop mengambil snapshot dangkal sebelum iterasi dimulai. perubahan struktur atau assignment elemen selama loop tidak mengubah daftar elemen/pasangan yang sedang diiterasi; nilai array/object bersarang tetap berbagi reference.
+- loop collection hanya menerima array atau object. string dan tipe lain menghasilkan runtime error. variable loop mengikuti aturan scope yang sama dengan loop range dan tidak membuat block scope baru.
 - `break` dan `continue` berlaku untuk loop terdekat; label loop belum ada.
 - block tidak membuat scope variable baru. function membuat environment lokal yang mewarisi closure-nya.
 - assignment ke nama yang belum ada membuat variable di environment saat ini.
@@ -173,7 +177,9 @@ download package, registry eksternal, dependency/version resolution, lockfile, d
 ### `std:path`, `std:json`, `std:env`, `std:time`
 
 - `std.path.join(...)` menggabungkan path sesuai aturan OS host.
-- `std.json.encode(value)` mengembalikan JSON string. JSON decode belum tersedia.
+- `std.json.encode(value)` mengembalikan JSON string.
+- `std.json.decode(text)` menerima tepat satu string JSON dan menghasilkan nilai Geats yang sesuai. JSON array menjadi array Geats; object menjadi object; number menjadi number runtime (`float64`); string, boolean, dan `null` dipertahankan. Nilai bersarang juga dikonversi secara rekursif.
+- input JSON invalid atau argumen dengan tipe/jumlah salah menghasilkan error standard library (`E5001`), bukan `null`. error syntax JSON menyertakan byte offset dari decoder jika tersedia.
 - `std.env.get(name, fallback?)` membaca environment variable; jika tidak ada, mengembalikan fallback atau string kosong.
 - `std.time.now()` menghasilkan Unix timestamp dalam detik.
 
@@ -211,8 +217,8 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 ## 7. batasan yang belum diimplementasikan
 
 - package manager, package registry, lockfile, dan namespace import package bawaan.
-- JSON decode.
-- iterasi langsung array/object; `for` hanya range numerik.
+- built-in konversi umum (`string`, `number`, `typeOf`); kebijakan konversinya belum ditetapkan.
+- string iteration langsung; iterasi collection hanya mendukung array dan object.
 - lambda/function expression, default argument, dan variadic parameter.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.
 - API akses stdin selain `input()`, CLI `exit(code)`, REPL, formatter, linter, debugger, dan test runner geats.
