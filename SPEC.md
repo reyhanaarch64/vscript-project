@@ -54,7 +54,7 @@ function greet(person) {
 - function mendukung closure, recursion, dan `return expression`. `return` tanpa expression belum didukung.
 - conditional memakai `if`, `else if`, dan `else`.
 - `while condition { ... }` mengulang selama condition truthy.
-- `for name in start..end { ... }` mengiterasi range integer inklusif. range menurun didukung. batas fractional dipotong menjadi integer.
+- `for name in start..end { ... }` mengiterasi range integer inklusif. range menurun didukung. batas fractional dipotong menuju nol; hasil konversi harus finite dan muat dalam signed integer runtime, kalau tidak runtime menghasilkan error.
 - `break` dan `continue` berlaku untuk loop terdekat; label loop belum ada.
 - block tidak membuat scope variable baru. function membuat environment lokal yang mewarisi closure-nya.
 - assignment ke nama yang belum ada membuat variable di environment saat ini.

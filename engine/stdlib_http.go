@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -99,7 +100,8 @@ func httpServerBuiltin(runtime *moduleRuntime) func([]interface{}) (interface{},
 			return nil, fmt.Errorf("std.HttpServer(port, handler, host?) requires 2 or 3 arguments")
 		}
 		portValue, err := numericValue(args[0])
-		if err != nil || portValue < 0 || portValue > 65535 || portValue != float64(int(portValue)) {
+		if err != nil || math.IsNaN(portValue) || math.IsInf(portValue, 0) ||
+			portValue < 0 || portValue > 65535 || math.Trunc(portValue) != portValue {
 			return nil, fmt.Errorf("std.HttpServer port must be an integer between 0 and 65535")
 		}
 		switch args[1].(type) {
@@ -250,7 +252,8 @@ func normalizeHTTPResponse(value interface{}) (normalizedHTTPResponse, error) {
 	case map[string]interface{}:
 		if status, ok := result["status"]; ok {
 			n, err := numericValue(status)
-			if err != nil || n != float64(int(n)) || n < 100 || n > 599 {
+			if err != nil || math.IsNaN(n) || math.IsInf(n, 0) ||
+				n < 100 || n > 599 || math.Trunc(n) != n {
 				return normalizedHTTPResponse{}, fmt.Errorf("response status must be an integer between 100 and 599")
 			}
 			response.status = int(n)

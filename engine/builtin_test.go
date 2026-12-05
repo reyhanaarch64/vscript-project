@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -435,7 +436,17 @@ func TestHTTPServerValidatesPortAndResponse(t *testing.T) {
 	if _, err := createServer([]interface{}{-1.0, &Function{}}); err == nil {
 		t.Fatal("server should reject invalid port")
 	}
+	for _, port := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1e100} {
+		if _, err := createServer([]interface{}{port, &Function{}}); err == nil {
+			t.Errorf("server should reject non-finite or out-of-range port %v", port)
+		}
+	}
 	if _, err := normalizeHTTPResponse(map[string]interface{}{"status": "invalid"}); err == nil {
 		t.Fatal("server should reject invalid response status")
+	}
+	for _, status := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1e100} {
+		if _, err := normalizeHTTPResponse(map[string]interface{}{"status": status}); err == nil {
+			t.Errorf("server should reject non-finite or out-of-range response status %v", status)
+		}
 	}
 }

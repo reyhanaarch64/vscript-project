@@ -86,6 +86,22 @@ func numericValue(v interface{}) (float64, error) {
 	}
 }
 
+func finiteIntFromFloat(value float64) (int, bool) {
+	minInt := -int(^uint(0)>>1) - 1
+	intLimit := -float64(minInt)
+	if math.IsNaN(value) || math.IsInf(value, 0) || value < float64(minInt) || value >= intLimit {
+		return 0, false
+	}
+	return int(value), true
+}
+
+func exactIntFromFloat(value float64) (int, bool) {
+	if math.Trunc(value) != value {
+		return 0, false
+	}
+	return finiteIntFromFloat(value)
+}
+
 func truth(v interface{}) bool {
 	if v == nil {
 		return false

@@ -395,11 +395,11 @@ func execStmt(stmt Stmt, env *Env) error {
 		if err != nil {
 			return fmt.Errorf("for loop end value: %w", err)
 		}
-		if math.IsNaN(startNumber) || math.IsInf(startNumber, 0) || math.IsNaN(endNumber) || math.IsInf(endNumber, 0) {
-			return fmt.Errorf("for loop bounds must be finite numbers")
+		start, startOK := finiteIntFromFloat(startNumber)
+		end, endOK := finiteIntFromFloat(endNumber)
+		if !startOK || !endOK {
+			return fmt.Errorf("for loop bounds must be finite numbers within the supported integer range")
 		}
-		start := int(startNumber)
-		end := int(endNumber)
 		step := 1
 		if start > end {
 			step = -1

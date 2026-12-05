@@ -126,10 +126,14 @@ func thrownValueError(value interface{}, position SourcePosition) error {
 				originalPosition.Filename = file
 			}
 			if line, ok := fields["line"].(float64); ok {
-				originalPosition.Line = int(line)
+				if value, valid := exactIntFromFloat(line); valid {
+					originalPosition.Line = value
+				}
 			}
 			if column, ok := fields["column"].(float64); ok {
-				originalPosition.Column = int(column)
+				if value, valid := exactIntFromFloat(column); valid {
+					originalPosition.Column = value
+				}
 			}
 			return &DiagnosticError{
 				Position: originalPosition,
@@ -282,10 +286,14 @@ func callStackFromValue(value interface{}) []CallFrame {
 		position := SourcePosition{}
 		position.Filename, _ = fields["file"].(string)
 		if line, ok := fields["line"].(float64); ok {
-			position.Line = int(line)
+			if value, valid := exactIntFromFloat(line); valid {
+				position.Line = value
+			}
 		}
 		if column, ok := fields["column"].(float64); ok {
-			position.Column = int(column)
+			if value, valid := exactIntFromFloat(column); valid {
+				position.Column = value
+			}
 		}
 		frame := CallFrame{Function: function}
 		if fields["location"] == "definition" {

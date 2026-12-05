@@ -10,7 +10,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 
 | tahap | status | ringkasan |
 |---|---|---|
-| 0. kontrak semantik | sebagian | perilaku utama sudah didokumentasikan di `SPEC.md`; cakupan test beberapa semantik bahasa dan sejumlah keputusan desain masih perlu dituntaskan. |
+| 0. kontrak semantik | selesai | scope, assignment variable, range fractional, diagnostik, dan batas konversi angka sudah ditetapkan, didokumentasikan, dan dites. |
 | 1. collection | sebagian | mutation array/object selesai; helper collection dan iterasi belum tersedia. |
 | 2. iterasi dan library data | belum dimulai | iterasi collection dan JSON decode belum tersedia. |
 | 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
@@ -57,7 +57,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - assignment ke nama yang belum ada membuat variable baru di environment saat ini, bukan menghasilkan undefined-variable error.
 - array dan object mendukung assignment langsung ke elemen/index/property, termasuk nested mutation.
 - `for` hanya menerima batas range numeric dan inklusif; belum bisa iterasi langsung array atau object.
-- batas `for` fractional dipotong menjadi integer oleh runtime dan perilaku ini sudah didokumentasikan di `SPEC.md`; keputusan apakah kebijakan ini akan dipertahankan masih terbuka.
+- batas `for` fractional dipotong menuju nol; perilaku ini didokumentasikan dan dipertahankan sebagai kontrak semantik.
 - function hanya declaration bernama; belum ada function expression/lambda, default argument, atau variadic parameter.
 - `return` selalu meminta expression; belum ada `return` kosong untuk mengembalikan `null`.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
@@ -74,19 +74,19 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 
 **pekerjaan:**
 
-- [~] scope aktual sudah didokumentasikan di `SPEC.md`; keputusan untuk beralih ke `let` lexical/block-scoped masih terbuka dan berpotensi breaking.
-- [~] assignment ke nama tak dikenal saat ini membuat variable baru dan perilaku itu didokumentasikan; perubahan agar assignment tak dikenal error belum diputuskan.
-- [~] batas fractional saat ini dipotong menjadi integer dan sudah didokumentasikan; keputusan untuk mewajibkan integer masih terbuka.
+- [x] scope aktual didokumentasikan dan dites; `let` di block berbagi environment, sementara function tetap memiliki environment lokal.
+- [x] assignment ke nama tak dikenal membuat variable di environment saat ini; assignment dalam function tidak bocor ke environment luar.
+- [x] batas fractional range dipotong menuju nol; perilaku didokumentasikan dan dites.
 - [x] aturan truthiness, perbandingan campuran tipe, `+` pada string, dan equality object/array sudah didokumentasikan di `SPEC.md`.
-- [~] error lexer/parser/runtime dan pemanggilan library synchronous menyertakan file, baris, dan kolom; jalur async/cleanup belum selalu memiliki source location.
-- cegah konversi float `NaN`/`Inf` menjadi loop/index yang tidak valid; validasi semua jalur numeric yang mengubah angka menjadi integer.
+- [x] error lexer/parser/runtime/library dan callback HTTP async menyertakan lokasi serta kode jika tersedia; error cleanup tidak menghilangkan error utama.
+- [x] validasi `NaN`, `Inf`, dan nilai di luar rentang sebelum konversi angka ke integer, termasuk range loop dan parameter HTTP.
 - [x] format CLI menggunakan kode error dan satu baris pesan; teks pesan tetap bukan API publik.
 
 **kriteria selesai:**
 
 - [x] ada bagian spesifikasi semantik di dokumen bahasa (`SPEC.md`).
-- ada tes untuk shadowing, assignment variable luar, variable tak dikenal, nested block/loop, tipe operand, dan batas range.
-- perilaku error konsisten dan tidak membuat panic yang tidak terkontrol.
+- [x] ada tes untuk shadowing, assignment variable luar, variable tak dikenal, nested block/loop, tipe operand, dan batas range.
+- [x] perilaku error konsisten dan tidak membuat panic yang tidak terkontrol.
 
 ### tahap 1: collection yang praktis
 
