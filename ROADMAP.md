@@ -4,6 +4,22 @@ dokumen ini mencatat kondisi bahasa geats saat ini dan rencana pengembangan yang
 
 geats adalah bahasa scripting general-purpose yang diinterpretasikan. implementasi saat ini menggunakan lexer, recursive-descent parser, AST, dan evaluator/runtime di Go. target roadmap ini adalah bahasa yang konsisten, mudah dipakai untuk automation dan pemrosesan data, serta tetap ringan tanpa dependency multimedia.
 
+## ringkasan status
+
+penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
+
+| tahap | status | ringkasan |
+|---|---|---|
+| 0. kontrak semantik | sebagian | perilaku utama sudah didokumentasikan di `SPEC.md`; cakupan test, diagnostik, dan beberapa keputusan desain masih perlu dituntaskan. |
+| 1. collection | sebagian | mutation array/object selesai; helper collection dan iterasi belum tersedia. |
+| 2. iterasi dan library data | belum dimulai | iterasi collection dan JSON decode belum tersedia. |
+| 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
+| 4. error handling | belum dimulai | `try`/`catch`/`throw` belum tersedia. |
+| 5. module dan package | sebagian | module dan package lokal selesai; konfigurasi project, lockfile, registry, dan downloader belum tersedia. |
+| 6. standard library dan CLI | sebagian | sebagian besar API sistem tersedia; exit control, beberapa kebijakan, dan integrasi CLI masih tersisa. |
+| 7. tooling | belum dimulai | REPL, formatter, test runner, debugger, dan linter belum tersedia. |
+| 8. tipe data wajib dan fitur lanjutan | perencanaan | kebutuhan tipe data wajib sudah dicatat, tetapi desain final dan implementasi belum ada. |
+
 ## prinsip pengembangan
 
 - tetapkan perilaku bahasa sebelum menambahkan sintaks baru; tulis contoh dan tes semantik terlebih dahulu.
@@ -31,16 +47,17 @@ geats adalah bahasa scripting general-purpose yang diinterpretasikan. implementa
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
 - `std.sqlite` menyediakan database SQLite, parameter binding, query row ke object, dan transaksi.
-- module lokal mendukung named import/export, cache per eksekusi, deteksi siklus, dan custom `ModuleResolver`.
+- package lokal di `.geats_modules/<nama>/` dapat di-import lewat nama package; `manifest.toml` menentukan entry `.gts`.
+- module lokal/package mendukung named import/export, cache per eksekusi, deteksi siklus, dan custom `ModuleResolver`.
 - CLI dapat menjalankan file `.gts` dan menampilkan versi.
 
 ### batasan semantik yang diketahui
 
 - deklarasi `let` di dalam `if`, loop, atau block biasa memakai environment yang sama dengan scope luar. tidak ada block scope terpisah.
 - assignment ke nama yang belum ada membuat variable baru di environment saat ini, bukan menghasilkan undefined-variable error.
-- array dan object dapat dibaca, tetapi belum ada assignment langsung ke elemen/index/property.
+- array dan object mendukung assignment langsung ke elemen/index/property, termasuk nested mutation.
 - `for` hanya menerima batas range numeric dan inklusif; belum bisa iterasi langsung array atau object.
-- batas `for` fractional dipotong menjadi integer oleh runtime. kebijakan ini belum didokumentasikan sebagai kontrak bahasa.
+- batas `for` fractional dipotong menjadi integer oleh runtime dan perilaku ini sudah didokumentasikan di `SPEC.md`; keputusan apakah kebijakan ini akan dipertahankan masih terbuka.
 - function hanya declaration bernama; belum ada function expression/lambda, default argument, atau variadic parameter.
 - `return` selalu meminta expression; belum ada `return` kosong untuk mengembalikan `null`.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
@@ -57,17 +74,17 @@ geats adalah bahasa scripting general-purpose yang diinterpretasikan. implementa
 
 **pekerjaan:**
 
-- putuskan dan dokumentasikan scope: global, function, dan block. rekomendasi: `let` bersifat lexical/block-scoped; assignment hanya boleh mengubah variable yang sudah ditemukan pada scope saat ini atau parent.
-- tetapkan apakah assignment ke nama tak dikenal error atau tetap membuat variable. rekomendasi: assignment tak dikenal error; deklarasi baru harus memakai `let`.
-- tetapkan semantik batas `for`: numeric integer saja atau nilai fractional yang dibulatkan/truncate. rekomendasi: wajib integer agar hasil loop tidak ambigu.
-- tetapkan aturan truthiness, perbandingan campuran tipe, `+` pada string, dan equality object/array.
+- [~] scope aktual sudah didokumentasikan di `SPEC.md`; keputusan untuk beralih ke `let` lexical/block-scoped masih terbuka dan berpotensi breaking.
+- [~] assignment ke nama tak dikenal saat ini membuat variable baru dan perilaku itu didokumentasikan; perubahan agar assignment tak dikenal error belum diputuskan.
+- [~] batas fractional saat ini dipotong menjadi integer dan sudah didokumentasikan; keputusan untuk mewajibkan integer masih terbuka.
+- [x] aturan truthiness, perbandingan campuran tipe, `+` pada string, dan equality object/array sudah didokumentasikan di `SPEC.md`.
 - pastikan error lexer/parser/runtime selalu membawa nama file; tambahkan lokasi token untuk error runtime jika informasi lokasi AST sudah tersedia.
 - cegah konversi float `NaN`/`Inf` menjadi loop/index yang tidak valid; validasi semua jalur numeric yang mengubah angka menjadi integer.
 - tentukan format pesan error yang stabil secukupnya untuk CLI, tanpa menjadikan teks pesan sebagai API publik.
 
 **kriteria selesai:**
 
-- ada bagian spesifikasi semantik di README atau dokumen bahasa.
+- [x] ada bagian spesifikasi semantik di dokumen bahasa (`SPEC.md`).
 - ada tes untuk shadowing, assignment variable luar, variable tak dikenal, nested block/loop, tipe operand, dan batas range.
 - perilaku error konsisten dan tidak membuat panic yang tidak terkontrol.
 
@@ -77,11 +94,11 @@ geats adalah bahasa scripting general-purpose yang diinterpretasikan. implementa
 
 **pekerjaan:**
 
-- tambahkan assignment array dan object: `items[index] = value` dan `user.name = value`.
-- dukung nested assignment seperti `data.user.tags[0] = "go"` dengan validasi target assignment.
+- [x] tambahkan assignment array dan object: `items[index] = value` dan `user.name = value`.
+- [x] dukung nested assignment seperti `data.user.tags[0] = "go"` dengan validasi target assignment.
 - tambahkan built-in array dasar: `push`, `pop`, `contains`, `join`, dan `slice` atau method equivalent; tetapkan apakah fungsi mengubah array atau mengembalikan array baru.
 - tambahkan utilities object: `keys`, `values`, dan `hasKey`.
-- tentukan konsistensi index: index harus integer, index negatif didukung atau tidak, dan perilaku out-of-range. jangan mencampur `null` untuk index invalid dengan error tanpa keputusan eksplisit.
+- [x] tetapkan aturan mutation: index array harus integer non-negatif dan menunjuk elemen yang sudah ada; index invalid menghasilkan error. object dapat menambah atau mengganti key. index invalid saat membaca tetap menghasilkan `null`.
 - pertahankan urutan array; untuk object, jangan menjanjikan urutan iterasi key kecuali runtime memang menjaminnya.
 
 **rekomendasi API awal:**
@@ -97,9 +114,9 @@ person.name = "hana";
 
 **kriteria selesai:**
 
-- parser membedakan assignment variable dan assignment target index/property.
-- tes mencakup nested collection, index invalid, property tak ada, aliasing dua variable ke array yang sama, dan mutasi dari function.
-- dokumentasi menjelaskan apakah operasi collection mutable.
+- [x] parser membedakan assignment variable dan assignment target index/property.
+- [x] tes mencakup nested collection, index invalid, property tak ada, aliasing dua variable ke array yang sama, mutasi dari function, dan target assignment invalid.
+- [x] dokumentasi menjelaskan perilaku mutasi dan aliasing collection.
 
 ### tahap 2: iterasi collection dan library data
 
@@ -167,8 +184,9 @@ person.name = "hana";
 - [x] cache module berdasarkan stable module ID untuk satu kali eksekusi program.
 - [x] deteksi cyclic import dan laporkan chain module.
 - [x] sediakan `ModuleResolver`/`ModuleSource` abstraction dan `RunWithResolver` agar package resolver kelak dapat ditambahkan tanpa mengubah parser/runtime.
+- [x] resolver package lokal membaca `.geats_modules/<nama>/manifest.toml`, memvalidasi entry `.gts`, dan menjalankan export melalui syntax import module yang sama.
 - [ ] desain konfigurasi project dan dependency lockfile sebelum package manager.
-- [ ] implementasikan package resolver, registry, versi, dan integrity/security policy sebagai fitur terpisah; tidak termasuk module lokal sekarang.
+- [ ] implementasikan downloader, registry, version solving, dan integrity/security policy sebagai fitur terpisah; package lokal tidak mengunduh dependency.
 
 **batas implementasi saat ini:**
 
@@ -178,7 +196,10 @@ person.name = "hana";
 - import dievaluasi pada posisi statement dalam urutan source, bukan hoisted.
 - setiap import mengikat nilai export ke nama lokal. function export mempertahankan closure module; re-assignment variable scalar yang diekspor setelah binding tidak membuat live binding.
 - setiap `Run` membuat cache baru; module tidak di-cache lintas proses atau lintas eksekusi.
-- package specifier seperti `"package"` hanya dapat dipakai dengan resolver custom; belum ada resolver package bawaan atau package manager.
+- package specifier bare yang tidak ditemukan di `.geats_modules` hanya dapat di-resolve oleh resolver custom; belum ada package manager atau resolver download.
+- package specifier biasa seperti `"greeting"` di-resolve oleh `ProjectModuleResolver` dari `<working-directory>/.geats_modules/greeting/manifest.toml`; paket harus tersedia lokal.
+- manifest package saat ini memerlukan `name` yang sama dengan specifier dan `entry` yang menunjuk file `.gts` di dalam folder package. `version` dan `description` hanya metadata dan tidak dipakai untuk dependency resolution.
+- download package, registry eksternal, dependency graph/versi, dan lockfile belum tersedia.
 
 **kriteria selesai:**
 
@@ -186,6 +207,7 @@ person.name = "hana";
 - [x] nested import di-resolve relatif terhadap module yang meng-import.
 - [x] contoh module tersedia di `examples/modules`.
 - [x] program dapat memakai custom resolver tanpa perubahan parser maupun evaluator.
+- [x] package lokal dengan manifest TOML, named/namespace import, nested relative import, cache, dan validasi path.
 
 ### tahap 6: standard library sistem dan CLI
 
@@ -234,17 +256,30 @@ person.name = "hana";
 
 ### tahap 8: static analysis dan fitur lanjutan
 
-**tujuan:** menambahkan keselamatan/ekspresivitas hanya jika kebutuhan bahasa sudah jelas.
+**tujuan:** menambahkan pemeriksaan tipe yang ketat dan mengevaluasi fitur lanjutan setelah fondasi bahasa lebih matang.
+
+**rencana tipe data wajib:**
+
+- [ ] setiap deklarasi variable wajib menyebut tipe secara eksplisit; tipe tidak otomatis disimpulkan dari nilai awal.
+- [ ] evaluasi syntax anotasi tipe. kandidat awal: `let age: number = 18;`; syntax ini belum menjadi kontrak bahasa.
+- [ ] validasi nilai awal dan setiap assignment terhadap tipe deklarasi; ketidakcocokan harus menghasilkan error yang jelas, bukan konversi diam-diam.
+- [ ] tetapkan tipe dasar yang didukung (`number`, `string`, `boolean`, `null`) dan desain tipe array/object, termasuk apakah collection perlu generic seperti `array<number>`.
+- [ ] tetapkan cara menyatakan nilai nullable dan aturan kompatibilitas `null` dengan tipe lain.
+- [ ] tentukan apakah parameter dan return function juga wajib bertipe; rencana awal membatasi kewajiban ke variable, lalu mengevaluasi signature function secara terpisah.
+- [ ] siapkan diagnostik yang menunjukkan nama variable, tipe yang diharapkan, dan tipe aktual.
+- [ ] rancang strategi migrasi untuk source `.gts` yang sudah ada sebelum kewajiban tipe diberlakukan; perubahan ini berpotensi breaking.
+- [ ] tambah tes untuk deklarasi tanpa tipe, initializer salah tipe, assignment salah tipe, collection, nullable value, serta import/export antar-module.
+
+type system wajib ini adalah arah yang diminta untuk rencana pengembangan, tetapi belum diimplementasikan. detail syntax, cakupan tipe, dan strategi migrasi harus ditetapkan sebelum perubahan parser/runtime dimulai.
 
 **opsi yang perlu dievaluasi:**
 
-- type annotation atau type checking opsional.
 - struct/record dan enum sebelum class/inheritance.
 - operator assignment seperti `+=` dan ternary.
 - concurrency/asynchronous I/O.
 - sandbox atau permission controls untuk filesystem, HTTP, dan process.
 
-fitur ini belum menjadi komitmen implementasi. sebelum dipilih, ukur kebutuhan pengguna dan pastikan desain tidak membuat interpreter serta standard library terlalu kompleks.
+fitur lanjutan selain rencana tipe wajib belum menjadi komitmen implementasi. sebelum dipilih, ukur kebutuhan pengguna dan pastikan desain tidak membuat interpreter serta standard library terlalu kompleks.
 
 ## hal yang sengaja belum diprioritaskan
 
@@ -252,7 +287,7 @@ fitur ini belum menjadi komitmen implementasi. sebelum dipilih, ukur kebutuhan p
 - package registry publik.
 - concurrency dan async syntax.
 - optimizer/JIT.
-- static type system wajib.
+- implementasi type system wajib sebelum fondasi collection, error handling, dan strategi migrasi siap.
 
 fitur-fitur tersebut punya biaya desain/runtime yang tinggi. module lokal, collection, scope, error handling, dan test/tooling memberi manfaat lebih langsung untuk bahasa scripting.
 

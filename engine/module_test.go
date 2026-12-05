@@ -134,9 +134,9 @@ func TestModuleErrorsAreReported(t *testing.T) {
 			wantMessage: "cyclic import terdeteksi",
 		},
 		{
-			name:        "package specifier requires another resolver",
+			name:        "missing package",
 			source:      `import { value } from "example-package";`,
-			wantMessage: "hanya path module relatif atau absolut yang didukung",
+			wantMessage: ".geats_modules tidak ditemukan",
 		},
 		{
 			name: "duplicate local import",

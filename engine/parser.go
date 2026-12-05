@@ -59,20 +59,17 @@ func (p *Parser) statement() (Stmt, error) {
 		p.optional(TokenSemicolon)
 		return ReturnStmt{Value: value}, nil
 	}
-	if p.check(TokenIdent) && p.peekKind(1) == TokenEqual {
-		name := p.advance().Text
-		p.advance()
+	expr, err := p.expression()
+	if err != nil {
+		return nil, err
+	}
+	if p.match(TokenEqual) {
 		value, err := p.expression()
 		if err != nil {
 			return nil, err
 		}
 		p.optional(TokenSemicolon)
-		return AssignStmt{Name: name, Value: value}, nil
-	}
-
-	expr, err := p.expression()
-	if err != nil {
-		return nil, err
+		return AssignStmt{Target: expr, Value: value}, nil
 	}
 	p.optional(TokenSemicolon)
 	return ExprStmt{Expr: expr}, nil

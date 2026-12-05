@@ -74,7 +74,11 @@ type moduleRuntime struct {
 }
 
 func Run(source, filename string) (err error) {
-	return RunWithResolver(source, filename, FileModuleResolver{})
+	resolver, err := projectModuleResolverFromWorkingDirectory()
+	if err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	return runWithResolverAndArgs(source, filename, resolver, nil)
 }
 
 // RunWithResolver executes source using the supplied module resolution strategy.
@@ -84,7 +88,19 @@ func RunWithResolver(source, filename string, resolver ModuleResolver) (err erro
 
 // RunWithArgs executes source with arguments available through std.os.args().
 func RunWithArgs(source, filename string, args []string) (err error) {
-	return runWithResolverAndArgs(source, filename, FileModuleResolver{}, args)
+	resolver, err := projectModuleResolverFromWorkingDirectory()
+	if err != nil {
+		return fmt.Errorf("%s: %w", filename, err)
+	}
+	return runWithResolverAndArgs(source, filename, resolver, args)
+}
+
+func projectModuleResolverFromWorkingDirectory() (ProjectModuleResolver, error) {
+	workingDirectory, err := os.Getwd()
+	if err != nil {
+		return ProjectModuleResolver{}, fmt.Errorf("gagal membaca working directory untuk package: %w", err)
+	}
+	return ProjectModuleResolver{RootDir: workingDirectory}, nil
 }
 
 func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, args []string) (err error) {
@@ -304,14 +320,7 @@ func execStmt(stmt Stmt, env *Env) error {
 		env.Define(s.Name, v)
 		return nil
 	case AssignStmt:
-		v, err := eval(s.Value, env)
-		if err != nil {
-			return err
-		}
-		if !env.Set(s.Name, v) {
-			env.Define(s.Name, v)
-		}
-		return nil
+		return assignTarget(s.Target, s.Value, env)
 	case FunctionStmt:
 		env.Define(s.Name, &Function{Params: s.Params, Body: s.Body, Closure: env})
 		return nil
@@ -403,6 +412,102 @@ func execStmt(stmt Stmt, env *Env) error {
 		return fmt.Errorf("statement tidak didukung: %T", stmt)
 	}
 }
+
+func assignTarget(target Expr, valueExpr Expr, env *Env) error {
+	if err := validateMutationPath(target); err != nil {
+		return err
+	}
+	switch target := target.(type) {
+	case VariableExpr:
+		value, err := eval(valueExpr, env)
+		if err != nil {
+			return err
+		}
+		if !env.Set(target.Name, value) {
+			env.Define(target.Name, value)
+		}
+		return nil
+	case PropertyExpr:
+		object, err := eval(target.Object, env)
+		if err != nil {
+			return err
+		}
+		properties, ok := object.(map[string]interface{})
+		if !ok || properties == nil {
+			return fmt.Errorf("property hanya dapat diubah pada object")
+		}
+		value, err := eval(valueExpr, env)
+		if err != nil {
+			return err
+		}
+		properties[target.Name] = value
+		return nil
+	case IndexExpr:
+		object, err := eval(target.Object, env)
+		if err != nil {
+			return err
+		}
+		index, err := eval(target.Index, env)
+		if err != nil {
+			return err
+		}
+		switch object := object.(type) {
+		case []interface{}:
+			position, err := arrayAssignmentIndex(index, len(object))
+			if err != nil {
+				return err
+			}
+			value, err := eval(valueExpr, env)
+			if err != nil {
+				return err
+			}
+			object[position] = value
+			return nil
+		case map[string]interface{}:
+			if object == nil {
+				return fmt.Errorf("object index tidak dapat diubah pada object null")
+			}
+			value, err := eval(valueExpr, env)
+			if err != nil {
+				return err
+			}
+			object[formatValue(index)] = value
+			return nil
+		default:
+			return fmt.Errorf("index hanya dapat diubah pada array atau object")
+		}
+	default:
+		return fmt.Errorf("target assignment harus variable, property, atau index")
+	}
+}
+
+func validateMutationPath(target Expr) error {
+	switch target := target.(type) {
+	case VariableExpr:
+		return nil
+	case PropertyExpr:
+		return validateMutationPath(target.Object)
+	case IndexExpr:
+		return validateMutationPath(target.Object)
+	default:
+		return fmt.Errorf("target assignment harus variable, property, atau index yang berawal dari variable")
+	}
+}
+
+func arrayAssignmentIndex(index interface{}, length int) (int, error) {
+	if !isNumeric(index) {
+		return 0, fmt.Errorf("index array harus berupa integer")
+	}
+	value, err := numericValue(index)
+	if err != nil || math.IsNaN(value) || math.IsInf(value, 0) || math.Trunc(value) != value {
+		return 0, fmt.Errorf("index array harus berupa integer")
+	}
+	if value < 0 || value >= float64(length) {
+		return 0, fmt.Errorf("index array di luar batas: %v (panjang %d)", value, length)
+	}
+	return int(value), nil
+}
+
 func executeLoopBody(body *BlockStmt, env *Env) (control int, err error) {
 	defer func() {
 		if r := recover(); r != nil {

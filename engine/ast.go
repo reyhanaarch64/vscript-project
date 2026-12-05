@@ -20,8 +20,8 @@ type LetStmt struct {
 func (LetStmt) stmtNode() {}
 
 type AssignStmt struct {
-	Name  string
-	Value Expr
+	Target Expr
+	Value  Expr
 }
 
 func (AssignStmt) stmtNode() {}

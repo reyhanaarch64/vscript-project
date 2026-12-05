@@ -15,7 +15,8 @@ proyek ini tidak lagi memiliki fitur video/audio, renderer, timeline, atau depen
 - `engine/parser.go`, `engine/ast.go`: grammar dan node AST.
 - `engine/runtime.go`, `engine/value.go`, `engine/control.go`: evaluator, environment, nilai runtime, dan kontrol loop.
 - `engine/builtin_*.go`: fitur inti global seperti `input()` dan `print()`; `engine/stdlib_*.go`: standard library per tanggung jawab, diregistrasikan di `engine/stdlib_modules.go`.
-- `engine/*_test.go`: unit/integration tests lexer, parser, runtime, modules, standard library, HTTP, dan proses.
+- `engine/package_resolver.go`: resolver package lokal dari `.geats_modules` dan `manifest.toml`.
+- `engine/*_test.go`: unit/integration tests lexer, parser, runtime, modules/packages, standard library, HTTP, dan proses.
 - `examples/`: program `.gts`, termasuk contoh module di `examples/modules/`.
 - `README.md`: panduan pemakaian ringkas.
 - `SPEC.md`: kontrak bahasa dan standard library yang saat ini diimplementasikan.
@@ -51,11 +52,12 @@ buat test yang deterministik:
 - ikuti pembagian tanggung jawab yang sudah ada; standard module baru umumnya punya file `engine/stdlib_<nama>.go` dan didaftarkan di `engine/stdlib_modules.go`.
 - semua API standard library harus berada di module `std:*`, kecuali fitur inti `input`, `print`, `print.out`, dan `print.err` yang tersedia global. update tes dan dokumentasi untuk setiap API baru.
 - pertahankan module lokal serta `ModuleResolver` terpisah dari registry standard library. package manager/registry belum ada; jangan menambahkannya sebagai efek samping perubahan lain.
+- package lokal saat ini dibaca dari `<working-directory>/.geats_modules/<name>/manifest.toml`; tidak ada network access atau download otomatis. entry package harus tetap berada di folder package.
 - gunakan error eksplisit dan validasi input. jangan menyamarkan error menjadi `null`, `false`, atau nilai sukses.
 - jangan mengubah grammar atau perilaku semantik tanpa tes yang mengunci perilaku baru dan pembaruan `SPEC.md`.
 - jika fitur memang belum dibuat, tandai sebagai belum tersedia di spec/roadmap; jangan dokumentasikan rencana sebagai fitur yang sudah ada.
 - pertahankan ekstensi `.gts`, nama binary/CLI `geats`, dan gaya penulisan proyek.
-- jangan menambahkan dependency kecuali dibutuhkan. SQLite memakai `modernc.org/sqlite` pure-Go agar build tetap kompatibel dengan `CGO_ENABLED=0`.
+- jangan menambahkan dependency kecuali dibutuhkan. SQLite memakai `modernc.org/sqlite` pure-Go agar build tetap kompatibel dengan `CGO_ENABLED=0`; manifest package memakai parser TOML `BurntSushi/toml`.
 - perubahan source Go harus diformat dengan `gofmt`. hindari perubahan yang tidak terkait dan jangan menimpa perubahan lokal yang bukan bagian tugas.
 
 ## panduan git dan handoff

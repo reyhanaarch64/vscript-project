@@ -13,4 +13,6 @@
 - menambahkan `std:sqlite` untuk database SQLite, parameter binding, query, dan transaksi
 - menjadikan `input()` builtin inti untuk membaca stdin dengan EOF sebagai `null`
 - menjadikan `print()`, `print.out()`, dan `print.err()` builtin inti tanpa import `std:io`
+- menambahkan mutasi langsung array/object, termasuk nested collection dan assignment melalui alias/function
+- menambahkan resolver package lokal dari `.geats_modules` dengan manifest TOML; download package belum tersedia
 - membangun CLI tanpa CGO atau library native

@@ -189,6 +189,81 @@ std.fs.writeFile(%q, std.json.encode(result));
 	}
 }
 
+func TestArrayAndObjectMutation(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "mutations.json")
+	source := fmt.Sprintf(`
+import std from "std:fs";
+import std from "std:json";
+let values = [1, 2, 3];
+let alias = values;
+values[1] = 20;
+let person = {
+    user: {
+        name: "rei",
+        tags: ["first", "second"]
+    }
+};
+let target = { value: "old" };
+let targetAlias = target;
+function replaceTarget() {
+    target = { value: "new" };
+    return "assigned";
+}
+target.value = replaceTarget();
+person.user.name = "hana";
+person.user.tags[0] = "geats";
+person.user["id"] = 7;
+person["active"] = true;
+function update(record) {
+    record.user.tags[1] = "updated";
+    record.version = 2;
+}
+update(person);
+std.fs.writeFile(%q, std.json.encode({
+    "values": values,
+    "alias": alias,
+    "person": person,
+    "target": target,
+    "targetAlias": targetAlias
+}));
+`, output)
+	if err := Run(source, "collection-mutation.gts"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"alias":[1,20,3],"person":{"active":true,"user":{"id":7,"name":"hana","tags":["geats","updated"]},"version":2},"target":{"value":"new"},"targetAlias":{"value":"assigned"},"values":[1,20,3]}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestCollectionMutationRejectsInvalidTargetsAndIndexes(t *testing.T) {
+	tests := []struct {
+		name   string
+		source string
+	}{
+		{"array index at length", `let values = [1]; values[1] = 2;`},
+		{"negative array index", `let values = [1]; values[-1] = 2;`},
+		{"fractional array index", `let values = [1]; values[0.5] = 2;`},
+		{"non-numeric array index", `let values = [1]; values["0"] = 2;`},
+		{"empty array index", `let values = []; values[0] = 2;`},
+		{"missing nested object", `let value = {}; value.child.name = "x";`},
+		{"property on scalar", `let value = 1; value.name = "x";`},
+		{"index on scalar", `let value = 1; value[0] = "x";`},
+		{"call expression target", `function value() { return [1]; } value()[0] = 2;`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if err := Run(test.source, "invalid-mutation.gts"); err == nil {
+				t.Fatal("expected invalid mutation to return an error")
+			}
+		})
+	}
+}
+
 func TestModuloByZero(t *testing.T) {
 	env := NewEnv(nil)
 	got, err := evalBinary(BinaryExpr{Left: LiteralExpr{Value: 10.0}, Op: TokenPercent, Right: LiteralExpr{Value: 0.0}}, env)

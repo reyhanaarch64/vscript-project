@@ -41,6 +41,22 @@ for i in 0..1 {
 
 contoh lainnya tersedia di direktori [`examples`](examples).
 
+## array dan object
+
+array dan object bisa dimutasi langsung, termasuk di dalam struktur bersarang:
+
+```geats
+let values = [1, 2];
+values[0] = 10;
+
+let person = { profile: { name: "rei" }, tags: ["geats"] };
+person.profile.name = "hana";
+person.tags[0] = "language";
+person.active = true;
+```
+
+array hanya menerima index integer non-negatif yang sudah ada; index invalid menghasilkan error dan tidak memperpanjang array. object bisa ditambah atau diperbarui lewat property maupun index. mutation terlihat melalui semua alias ke object/array yang sama.
+
 ## input/output inti
 
 `input(prompt?)` membaca satu baris dari stdin tanpa perlu import. prompt opsional ditulis ke stdout tanpa newline. EOF mengembalikan `null`; baris terakhir tetap dikembalikan walau tidak diakhiri newline.
@@ -69,7 +85,35 @@ export function add(a, b) {
 }
 ```
 
-path import relatif terhadap file yang meng-import; ekstensi `.gts` boleh dihilangkan. module dijalankan sekali per program dan hasil export-nya di-cache. nama yang tidak di-export bersifat private. import non-relative seperti nama package belum didukung; package manager/registry direncanakan terpisah. runtime menyediakan `ModuleResolver` agar kelak strategi resolusi package dapat ditambahkan tanpa mengubah syntax atau evaluator utama.
+path import relatif terhadap file yang meng-import; ekstensi `.gts` boleh dihilangkan. module dijalankan sekali per program dan hasil export-nya di-cache. nama yang tidak di-export bersifat private. runtime menyediakan `ModuleResolver` agar strategi resolusi tambahan dapat dipasang tanpa mengubah parser maupun evaluator utama.
+
+### package lokal
+
+package lokal bisa langsung digunakan tanpa package manager dengan menaruhnya di `.geats_modules/<nama-package>/`. setiap package punya `manifest.toml` yang menentukan `name` dan `entry`; `version` serta `description` boleh disertakan sebagai metadata.
+
+```text
+.geats_modules/
+└── greeting/
+    ├── manifest.toml
+    └── src/
+        └── main.gts
+```
+
+```toml
+name = "greeting"
+version = "0.1.0"
+description = "fungsi sapaan"
+entry = "src/main.gts"
+```
+
+import menggunakan nama package yang sama dengan nama folder/field `name`. package entry mengekspor API dengan `export let` atau `export function`, seperti module lokal:
+
+```geats
+import { greet } from "greeting";
+print(greet("geats"));
+```
+
+`.geats_modules` dicari dari working directory saat program dijalankan. import relatif dari entry package tetap relatif terhadap file yang meng-import. package ikut cache module biasa; cyclic import ditolak. package harus disalin ke folder tersebut secara manual—download, version solving, registry, dan lockfile belum tersedia.
 
 ## standard library
 

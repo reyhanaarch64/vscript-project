@@ -36,7 +36,7 @@ function greet(person) {
 ## 3. statement dan kontrol alur
 
 - variable dideklarasikan dengan `let name = expression`.
-- assignment hanya mendukung nama variable, misalnya `name = "baru"`. assignment ke index/property seperti `items[0] = value` dan `object.key = value` belum didukung.
+- assignment mendukung variable dan target collection: `name = value`, `items[index] = value`, dan `object.key = value`. assignment collection dapat bersarang, misalnya `data.user.tags[0] = "go"`.
 - function bernama memakai parameter positional; jumlah argumen saat dipanggil harus sama persis dengan jumlah parameter.
 - function mendukung closure, recursion, dan `return expression`. `return` tanpa expression belum didukung.
 - conditional memakai `if`, `else if`, dan `else`.
@@ -74,8 +74,12 @@ perilaku nilai:
 - perbandingan dua string bersifat lexicographic; perbandingan selain itu memerlukan operand numeric.
 - equality membandingkan nilai numeric, `null`, dan struktur array/object secara mendalam.
 - truthiness: `null`, `false`, angka 0, dan string kosong adalah false; nilai lain adalah true.
-- array dan string menerima index integer non-negatif. string di-index berdasarkan Unicode code point. index yang tidak valid menghasilkan `null`.
-- object di-index dengan key string; key yang tidak ada menghasilkan `null`.
+- array dan string menerima index integer non-negatif. string di-index berdasarkan Unicode code point. index yang tidak valid saat membaca menghasilkan `null`.
+- object di-index dengan key; key yang tidak ada menghasilkan `null`.
+- assignment ke array hanya bisa mengganti elemen yang sudah ada. index harus berupa number integer non-negatif; index fractional, negatif, bukan angka, atau di luar batas menghasilkan error. assignment tidak memperpanjang array.
+- assignment ke object menambah key baru atau mengganti nilai key yang ada. property notation (`object.name`) dan index notation (`object[key]`) sama-sama didukung; nilai index object diformat menjadi key string, konsisten dengan pembacaan object.
+- mutation nested mengubah array/object yang sama, sehingga alias variable dan function yang menerima collection melihat perubahan tersebut. target mutation harus berupa variable atau rangkaian property/index yang berawal dari variable; pemanggilan function, literal, dan scalar bukan target assignment.
+- property/index assignment hanya berlaku untuk object dan array; string, server handle, database handle, dan nilai lain tidak dapat dimutasi lewat assignment.
 - string, array, dan object memiliki property `length` (lookup property ini tidak membedakan kapitalisasi). untuk string, length menghitung Unicode code point, bukan grapheme cluster.
 - property/key object yang tidak ada menghasilkan `null`.
 
@@ -97,11 +101,20 @@ import yang tersedia:
 - namespace import: `import math from "./math.gts";`
 - standard module: `import std from "std:math";`
 
-`FileModuleResolver` menerima path relatif (`./`, `../`) atau absolut. ekstensi `.gts` boleh dihilangkan. path relatif dihitung dari file yang meng-import. module di-cache berdasarkan identitas file untuk satu eksekusi program; import berulang tidak menjalankan ulang module. cyclic import menghasilkan error. import dievaluasi pada posisi statement, bukan hoisted. import mengikat nilai export saat itu; binding scalar bukan live binding.
+`ProjectModuleResolver` menerima path relatif (`./`, `../`) atau absolut melalui `FileModuleResolver`, serta package specifier bare seperti `"greeting"`. ekstensi `.gts` untuk path module lokal boleh dihilangkan. path relatif dihitung dari file yang meng-import. module di-cache berdasarkan identitas file untuk satu eksekusi program; import berulang tidak menjalankan ulang module. cyclic import menghasilkan error. import dievaluasi pada posisi statement, bukan hoisted. import mengikat nilai export saat itu; binding scalar bukan live binding.
+
+package lokal dicari dari `<working-directory>/.geats_modules/<specifier>/manifest.toml`. manifest TOML memiliki field wajib:
+
+```toml
+name = "greeting"
+entry = "src/main.gts"
+```
+
+`name` harus sama dengan nama package pada specifier; `entry` harus menunjuk file `.gts` di dalam direktori package. `version` dan `description` opsional dan belum digunakan untuk resolusi dependency. package entry dieksekusi seperti module lokal, sehingga named import, namespace import, export, nested relative import, cache, dan deteksi siklus berlaku sama. path entry yang keluar dari folder package ditolak.
 
 specifier `std:*` diproses oleh registry internal. beberapa standard module yang di-import dengan nama `std` digabung di namespace tersebut, misalnya `std.math` dan `std.fs`. nama export bentrok akan menghasilkan error.
 
-package manager/resolver bawaan belum tersedia. `ModuleResolver` dan `RunWithResolver` merupakan extension point untuk resolver lain; resolver custom dapat menangani specifier yang tidak didukung `FileModuleResolver`.
+download package, registry eksternal, dependency/version resolution, lockfile, dan package manager belum tersedia. package harus disediakan manual di `.geats_modules`. `ModuleResolver` dan `RunWithResolver` merupakan extension point bagi strategi resolver lain.
 
 ## 6. standard library
 
@@ -172,7 +185,6 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 
 - package manager, package registry, lockfile, dan namespace import package bawaan.
 - JSON decode.
-- assignment/mutasi langsung ke elemen array atau property object.
 - iterasi langsung array/object; `for` hanya range numerik.
 - lambda/function expression, default argument, dan variadic parameter.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.
