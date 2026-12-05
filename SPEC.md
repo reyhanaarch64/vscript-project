@@ -50,8 +50,10 @@ function greet(person) {
 
 - variable dideklarasikan dengan `let name = expression`.
 - assignment mendukung variable dan target collection: `name = value`, `items[index] = value`, dan `object.key = value`. assignment collection dapat bersarang, misalnya `data.user.tags[0] = "go"`.
-- function bernama memakai parameter positional; jumlah argumen saat dipanggil harus sama persis dengan jumlah parameter.
-- function mendukung closure, recursion, dan `return expression`. `return` tanpa expression belum didukung.
+- function bernama memakai parameter positional. parameter default ditulis `name = expression` dan hanya boleh muncul setelah semua parameter wajib.
+- default parameter dievaluasi saat function dipanggil tanpa argumen tersebut, berurutan dari kiri ke kanan di environment function; default dapat membaca parameter sebelumnya dan closure. argumen eksplisit `null` tidak mengaktifkan default.
+- function mendukung closure, recursion, function expression `function(params) { ... }`, dan `return expression`. `return;` atau `return` sebelum akhir block mengembalikan `null`.
+- lambda/function expression menangkap environment saat dibuat. tidak ada implicit `this` atau nama rekursif khusus untuk lambda; gunakan function declaration bernama untuk recursion.
 - conditional memakai `if`, `else if`, dan `else`.
 - `while condition { ... }` mengulang selama condition truthy.
 - `for name in start..end { ... }` mengiterasi range integer inklusif. range menurun didukung. batas fractional dipotong menuju nol; hasil konversi harus finite dan muat dalam signed integer runtime, kalau tidak runtime menghasilkan error.
@@ -113,6 +115,19 @@ perilaku nilai:
 - property/index assignment hanya berlaku untuk object dan array; string, server handle, database handle, dan nilai lain tidak dapat dimutasi lewat assignment.
 - string, array, dan object memiliki property `length` (lookup property ini tidak membedakan kapitalisasi). untuk string, length menghitung Unicode code point, bukan grapheme cluster.
 - property/key object yang tidak ada menghasilkan `null`.
+- function expression dapat disimpan ke variable, dikembalikan dari function, dan diteruskan sebagai argument. arity memeriksa jumlah argument terhadap parameter wajib dan jumlah maksimum; variadic parameter belum tersedia.
+
+### `std:string`
+
+seluruh fungsi berikut memerlukan string sebagai input dan mengembalikan error `E5001` jika jumlah atau tipe argument tidak sesuai:
+
+- `std.string.contains(text, search)`, `startsWith(text, prefix)`, dan `endsWith(text, suffix)` menghasilkan boolean.
+- `std.string.split(text, separator)` menghasilkan array string. separator kosong memisahkan berdasarkan Unicode code point; separator lain dipisahkan secara literal, termasuk hasil kosong yang berurutan.
+- `std.string.trim(text)` menghapus whitespace Unicode di awal dan akhir.
+- `std.string.replace(text, old, new)` mengganti semua kemunculan literal `old` dengan `new`.
+- `std.string.lower(text)` dan `upper(text)` mengubah kapitalisasi menggunakan pemetaan Unicode Go.
+- `std.string.substring(text, start, end?)` menggunakan index Unicode code point, start inklusif, end eksklusif, end default panjang string. index negatif dihitung dari akhir; batas di-clamp ke panjang string; end sebelum start menghasilkan string kosong. index harus berupa integer finite.
+- operasi Unicode menghitung code point, bukan grapheme cluster; karakter gabungan atau emoji berurutan dapat dihitung sebagai beberapa unit.
 
 ## 5. modules dan import
 
@@ -219,7 +234,7 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 - package manager, package registry, lockfile, dan namespace import package bawaan.
 - built-in konversi umum (`string`, `number`, `typeOf`); kebijakan konversinya belum ditetapkan.
 - string iteration langsung; iterasi collection hanya mendukung array dan object.
-- lambda/function expression, default argument, dan variadic parameter.
+- variadic parameter, string interpolation, dan method syntax untuk string/array/object.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.
 - API akses stdin selain `input()`, CLI `exit(code)`, REPL, formatter, linter, debugger, dan test runner geats.
 - pengaturan permission/sandbox untuk filesystem, proses, dan HTTP.

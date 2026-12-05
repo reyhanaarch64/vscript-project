@@ -13,7 +13,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | 0. kontrak semantik | selesai | scope, assignment variable, range fractional, diagnostik, dan batas konversi angka sudah ditetapkan, didokumentasikan, dan dites. |
 | 1. collection | selesai | mutasi, helper array, dan utility object tersedia dengan perilaku alias/order yang terdokumentasi. |
 | 2. iterasi dan library data | selesai | iterasi array/object deterministik dan `std.json.decode` tersedia dan dites. |
-| 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
+| 3. string dan fungsi | selesai | string utilities Unicode, function expression/closure, default parameter, dan return kosong tersedia dan dites. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
 | 5. module dan package | sebagian | module dan package lokal selesai; konfigurasi project, lockfile, registry, dan downloader belum tersedia. |
 | 6. standard library dan CLI | sebagian | sebagian besar API sistem serta `--help` tersedia; exit control, beberapa kebijakan, dan integrasi CLI berbasis subprocess masih tersisa. |
@@ -36,14 +36,14 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - tipe nilai: number (`float64` di runtime), string, boolean, `null`, array, dan object.
 - array menyediakan `push`, `pop`, `contains`, `join`, dan `slice`; object menyediakan `keys`, `values`, dan `hasKey`.
 - deklarasi variable memakai `let`, assignment variable, dan function declaration bernama.
-- function memiliki parameter positional dengan jumlah argumen yang harus sama persis, closure, recursion, dan `return`.
+- function mendukung parameter positional, trailing default parameter, closure, recursion, function expression, dan `return`.
 - `if`/`else if`/`else`, `for` dengan range integer inklusif atau iterasi array/object, `while`, `break`, dan `continue`.
 - operator unary `!`, `+`, `-`; aritmatika `+`, `-`, `*`, `/`, `%`; equality; perbandingan; dan boolean `&&`/`||`.
 - short-circuit untuk `&&`/`||`; hasil operator tersebut boolean.
 - akses array/string dengan index, akses object dengan key, dan property `length` untuk string, array, dan object.
-- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
+- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
 - input/output dasar adalah fitur inti tanpa import: `input(prompt?)` membaca stdin; `print(...)` dan `print.out(...)` menulis ke stdout; `print.err(...)` menulis ke stderr.
-- filesystem, path, JSON encode/decode, environment variable, dan waktu tersedia masing-masing melalui `std.fs`, `std.path`, `std.json`, `std.env`, dan `std.time`.
+- filesystem, path, JSON encode/decode, string utilities, environment variable, dan waktu tersedia melalui `std.fs`, `std.path`, `std.json`, `std.string`, `std.env`, dan `std.time`.
 - HTTP client `std.HttpReq(method, url, body?, headers?)` menghasilkan object `status`, `body`, `ok`, dan `headers`.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
@@ -59,13 +59,13 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - array dan object mendukung assignment langsung ke elemen/index/property, termasuk nested mutation.
 - iterasi collection mengevaluasi iterable sekali dan memakai snapshot dangkal; iterasi object memproses key dalam urutan alfabetis.
 - batas `for` fractional dipotong menuju nol; perilaku ini didokumentasikan dan dipertahankan sebagai kontrak semantik.
-- function hanya declaration bernama; belum ada function expression/lambda, default argument, atau variadic parameter.
-- `return` selalu meminta expression; belum ada `return` kosong untuk mengembalikan `null`.
+- variadic parameter belum tersedia; default parameter harus berurutan di akhir signature.
+- belum ada string interpolation.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
 - belum ada REPL, debugger, formatter, linter, atau test runner dari sisi bahasa.
 - error lexical/syntax terjadi sebelum runtime; runtime/library synchronous dapat ditangkap. error top-level yang tidak ditangani menghentikan program. callback HTTP asynchronous tidak bisa ditangkap oleh script.
 - runtime menggunakan `nil` Go untuk merepresentasikan `null`; belum ada tipe nilai khusus atau type checking statis.
-- tidak ada string interpolation atau standard string/array/object methods.
+- tidak ada string interpolation, variadic parameter, atau method syntax untuk string/array/object.
 
 ## rencana prioritas
 
@@ -141,21 +141,24 @@ person.name = "hana";
 
 ### tahap 3: string dan fungsi
 
+**status: selesai.**
+
 **tujuan:** mendukung text processing dan abstraksi function yang umum tanpa memaksa syntax besar.
 
 **pekerjaan:**
 
-- tambahkan string utilities: `contains`, `startsWith`, `endsWith`, `split`, `trim`, `replace`, `lower`, `upper`, dan `substring`.
-- konsistenkan index dan length berdasarkan Unicode code point; dokumentasikan bahwa grapheme cluster (misalnya emoji gabungan) mungkin dihitung sebagai beberapa code point.
-- pertimbangkan string interpolation sebagai syntax baru setelah escape rules dan evaluasi expression dirancang.
-- tambahkan anonymous function/lambda dan definisikan capture variable pada closure.
-- tambahkan default parameter dan/atau variadic parameter setelah aturan arity function biasa stabil.
-- pertimbangkan `return` tanpa expression sebagai `return null`.
+- [x] tambahkan `std.string.contains`, `startsWith`, `endsWith`, `split`, `trim`, `replace`, `lower`, `upper`, dan `substring`.
+- [x] konsistenkan index string/substring berdasarkan Unicode code point; grapheme cluster dapat dihitung sebagai beberapa code point.
+- string interpolation ditunda karena memerlukan desain syntax dan evaluasi expression tersendiri.
+- [x] tambahkan anonymous function/lambda dengan capture environment saat function dibuat.
+- [x] tambahkan trailing default parameter yang dievaluasi saat pemanggilan, dengan akses ke parameter sebelumnya dan closure.
+- [x] dukung `return` tanpa expression sebagai `return null`.
+- variadic parameter ditunda; tidak termasuk kontrak tahap 3.
 
 **kriteria selesai:**
 
-- tes mencakup unicode multi-byte, string kosong, boundary index, escape, closure, recursion, dan jumlah argumen.
-- format string atau interpolation tidak mengubah perilaku konkatenasi `+` yang sudah ada.
+- [x] tes mencakup unicode multi-byte/code point, string kosong, boundary index, escape, closure, lambda, default, recursion, dan jumlah argumen.
+- [x] helper string tidak mengubah perilaku konkatenasi `+` yang sudah ada.
 
 ### tahap 4: error handling dan diagnostik
 

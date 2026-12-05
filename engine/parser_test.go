@@ -94,3 +94,54 @@ func TestForLoopRejectsInvalidBindings(t *testing.T) {
 		}
 	}
 }
+
+func TestFunctionExpressionsAndDefaultParametersParse(t *testing.T) {
+	program, err := parseProgram(`
+function greet(name, prefix = "hello", suffix = name) { return prefix + suffix; }
+let identity = function(value) { return value; };
+let add = function(a, b = 2) { return a + b; };
+`, "functions.gts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	statement, _ := sourcePositionOfStmt(program.Statements[0])
+	declaration, ok := statement.(FunctionStmt)
+	if !ok || len(declaration.Params) != 3 {
+		t.Fatalf("unexpected function declaration: %#v", statement)
+	}
+	if declaration.Params[0].Default != nil ||
+		declaration.Params[1].Default == nil ||
+		declaration.Params[2].Default == nil {
+		t.Fatalf("default parameters were not retained: %#v", declaration.Params)
+	}
+	statement, _ = sourcePositionOfStmt(program.Statements[1])
+	identity, ok := statement.(LetStmt)
+	if !ok {
+		t.Fatalf("unexpected let statement: %#v", statement)
+	}
+	expression, ok := unwrapLocatedExpr(identity.Value).(FunctionExpr)
+	if !ok || len(expression.Params) != 1 {
+		t.Fatalf("anonymous function was not parsed: %#v", identity.Value)
+	}
+}
+
+func TestFunctionParametersRejectDuplicatesAndRequiredAfterDefault(t *testing.T) {
+	for _, source := range []string{
+		`function invalid(value, value) {}`,
+		`function invalid(value = 1, required) {}`,
+		`let invalid = function(value = 1, required) {};`,
+	} {
+		if _, err := parseProgram(source, "invalid-function.gts"); err == nil {
+			t.Errorf("expected invalid function parameters to fail parsing: %s", source)
+		}
+	}
+}
+
+func TestReturnWithoutExpressionParses(t *testing.T) {
+	if _, err := parseProgram(`function empty() { return; }`, "return.gts"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := parseProgram(`function empty() { return }`, "return.gts"); err != nil {
+		t.Fatal(err)
+	}
+}

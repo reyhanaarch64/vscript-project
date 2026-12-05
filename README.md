@@ -1,6 +1,6 @@
 # geats
 
-geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, filesystem, json, environment variable, proses, SQLite, dan HTTP.
+geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, string, filesystem, json, environment variable, proses, SQLite, dan HTTP.
 
 ## build
 
@@ -43,6 +43,39 @@ for i in 0..1 {
 ```
 
 contoh lainnya tersedia di direktori [`examples`](examples).
+
+## string dan function
+
+string helpers tersedia melalui `std:string`:
+
+```geats
+import std from "std:string";
+
+let words = std.string.split("geats lang", " ");
+let title = std.string.upper(std.string.substring(words[0], 0, 1))
+    + std.string.substring(words[0], 1);
+print(title, std.string.replace(words[1], "lang", "language"));
+```
+
+`substring` memakai index Unicode code point, start inklusif, end eksklusif, dan mendukung index negatif serta batas yang di-clamp. `split(text, "")` memecah string menjadi code point. grapheme cluster seperti emoji gabungan bisa dihitung sebagai lebih dari satu code point.
+
+function expression membuat lambda yang menangkap closure. parameter default hanya boleh diletakkan di akhir signature; nilainya dievaluasi ketika argument tidak diberikan, dan dapat memakai parameter sebelumnya:
+
+```geats
+let offset = 10;
+let add = function(value, amount = 1) {
+    offset = offset + amount;
+    return value + offset;
+};
+
+function greet(name, prefix = "halo ") {
+    return prefix + name;
+}
+
+print(add(2), greet("geats"));
+```
+
+`return;` mengembalikan `null`. variadic parameter dan string interpolation belum tersedia.
 
 ## array dan object
 
@@ -183,7 +216,7 @@ print("hasil:", std.math.sqrt(81));
 let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
 ```
 
-module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON melalui `std.json.encode` dan `std.json.decode`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, dan database SQLite melalui `std.sqlite.*`.
+module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON melalui `std.json.encode` dan `std.json.decode`, string melalui `std.string.*`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, dan database SQLite melalui `std.sqlite.*`.
 
 `std.json.decode(text)` mengubah string JSON menjadi nilai Geats, termasuk array/object bersarang. input invalid menghasilkan error yang berisi offset byte jika tersedia:
 

@@ -81,12 +81,17 @@ func (ReturnStmt) stmtNode() {}
 
 type FunctionStmt struct {
 	Name     string
-	Params   []string
+	Params   []Parameter
 	Body     *BlockStmt
 	Position SourcePosition
 }
 
 func (FunctionStmt) stmtNode() {}
+
+type Parameter struct {
+	Name    string
+	Default Expr
+}
 
 type ImportBinding struct {
 	Exported string
@@ -156,6 +161,14 @@ type CallExpr struct {
 }
 
 func (CallExpr) exprNode() {}
+
+type FunctionExpr struct {
+	Params   []Parameter
+	Body     *BlockStmt
+	Position SourcePosition
+}
+
+func (FunctionExpr) exprNode() {}
 
 type PropertyExpr struct {
 	Object Expr

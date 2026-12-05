@@ -74,6 +74,10 @@ func (p *Parser) statement() (stmt Stmt, err error) {
 		return p.tryStmt()
 	}
 	if p.matchIdent("return") {
+		if p.check(TokenSemicolon) || p.check(TokenRightBrace) || p.check(TokenEOF) {
+			p.optional(TokenSemicolon)
+			return ReturnStmt{}, nil
+		}
 		value, err := p.expression()
 		if err != nil {
 			return nil, err
@@ -222,17 +226,45 @@ func (p *Parser) functionStmt() (Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
+	params, err := p.functionParameters()
+	if err != nil {
+		return nil, err
+	}
+	body, err := p.block()
+	if err != nil {
+		return nil, err
+	}
+	return FunctionStmt{Name: name.Text, Params: params, Body: body, Position: p.sourcePosition(name)}, nil
+}
+
+func (p *Parser) functionParameters() ([]Parameter, error) {
 	if _, err := p.consume(TokenLeftParen, "("); err != nil {
 		return nil, err
 	}
-	params := []string{}
+	params := []Parameter{}
+	seen := map[string]struct{}{}
+	optionalSeen := false
 	if !p.check(TokenRightParen) {
 		for {
 			param, e := p.consumeIdent("parameter name")
 			if e != nil {
 				return nil, e
 			}
-			params = append(params, param.Text)
+			if _, exists := seen[param.Text]; exists {
+				return nil, p.errorAt(param, "parameter %q is declared more than once", param.Text)
+			}
+			seen[param.Text] = struct{}{}
+			parameter := Parameter{Name: param.Text}
+			if p.match(TokenEqual) {
+				optionalSeen = true
+				parameter.Default, e = p.expression()
+				if e != nil {
+					return nil, e
+				}
+			} else if optionalSeen {
+				return nil, p.errorAt(param, "required parameters cannot follow default parameters")
+			}
+			params = append(params, parameter)
 			if !p.match(TokenComma) {
 				break
 			}
@@ -241,11 +273,7 @@ func (p *Parser) functionStmt() (Stmt, error) {
 	if _, err := p.consume(TokenRightParen, ")"); err != nil {
 		return nil, err
 	}
-	body, err := p.block()
-	if err != nil {
-		return nil, err
-	}
-	return FunctionStmt{Name: name.Text, Params: params, Body: body, Position: p.sourcePosition(name)}, nil
+	return params, nil
 }
 
 func (p *Parser) ifStmt() (Stmt, error) {
@@ -530,6 +558,20 @@ func (p *Parser) primary() (Expr, error) {
 	if p.check(TokenIdent) {
 		t := p.advance()
 		position := p.sourcePosition(t)
+		if t.Text == "function" && p.check(TokenLeftParen) {
+			params, err := p.functionParameters()
+			if err != nil {
+				return nil, err
+			}
+			body, err := p.block()
+			if err != nil {
+				return nil, err
+			}
+			return LocatedExpr{
+				Expression: FunctionExpr{Params: params, Body: body, Position: position},
+				Position:   position,
+			}, nil
+		}
 		switch t.Text {
 		case "true":
 			return LocatedExpr{Expression: LiteralExpr{Value: true}, Position: position}, nil

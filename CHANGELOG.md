@@ -21,4 +21,6 @@
 - menambahkan stack trace function per execution context, diagnostik HTTP callback asynchronous dengan kode/lokasi, dan pelaporan cleanup error tanpa menghilangkan error utama
 - menyelesaikan kontrak semantik scope, assignment, dan range; menolak batas range/parameter HTTP non-finite atau di luar rentang integer runtime
 - menambahkan builtin collection `push`, `pop`, `contains`, `join`, `slice`, `keys`, `values`, dan `hasKey`
+- menambahkan iterasi array/object dengan snapshot deterministik dan `std.json.decode`
+- menambahkan string utilities Unicode di `std:string`, lambda dengan closure, trailing default parameter, dan `return` tanpa expression
 - membangun CLI tanpa CGO atau library native

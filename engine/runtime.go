@@ -365,11 +365,15 @@ func execStmt(stmt Stmt, env *Env) error {
 	case TryStmt:
 		return execTryStmt(s, env, SourcePosition{})
 	case ReturnStmt:
-		v, err := eval(s.Value, env)
-		if err != nil {
-			return err
+		var value interface{}
+		if s.Value != nil {
+			evaluated, err := eval(s.Value, env)
+			if err != nil {
+				return err
+			}
+			value = evaluated
 		}
-		panic(ReturnSignal{Value: v})
+		panic(ReturnSignal{Value: value})
 	case IfStmt:
 		c, err := eval(s.Cond, env)
 		if err != nil {
@@ -801,6 +805,14 @@ func eval(expr Expr, env *Env) (interface{}, error) {
 		return evalBinary(e, env)
 	case CallExpr:
 		return evalCall(e, env)
+	case FunctionExpr:
+		return &Function{
+			Name:     "<anonymous>",
+			Params:   e.Params,
+			Body:     e.Body,
+			Closure:  env,
+			Position: e.Position,
+		}, nil
 	case PropertyExpr:
 		o, err := eval(e.Object, env)
 		if err != nil {
@@ -983,8 +995,19 @@ func callValue(callee interface{}, args []interface{}, caller *Env, position Sou
 }
 
 func callFunction(fn *Function, args []interface{}, caller *Env, callSite SourcePosition) (ret interface{}, err error) {
-	if len(args) != len(fn.Params) {
-		return nil, fmt.Errorf("function expects %d argument(s), got %d", len(fn.Params), len(args))
+	required := len(fn.Params)
+	for index, parameter := range fn.Params {
+		if parameter.Default != nil {
+			required = index
+			break
+		}
+	}
+	if len(args) < required || len(args) > len(fn.Params) {
+		if required == len(fn.Params) {
+			return nil, fmt.Errorf("function expects %d argument(s), got %d", len(fn.Params), len(args))
+		}
+		return nil, fmt.Errorf("function expects between %d and %d argument(s), got %d",
+			required, len(fn.Params), len(args))
 	}
 	child := NewEnv(fn.Closure)
 	if caller == nil {
@@ -999,9 +1022,6 @@ func callFunction(fn *Function, args []interface{}, caller *Env, callSite Source
 	}
 	frame := CallFrame{Function: fn.Name, CallSite: callSite, Declaration: fn.Position}
 	child.callStack = append(child.callStack, frame)
-	for i, p := range fn.Params {
-		child.Define(p, args[i])
-	}
 	defer func() {
 		if r := recover(); r != nil {
 			switch x := r.(type) {
@@ -1022,6 +1042,18 @@ func callFunction(fn *Function, args []interface{}, caller *Env, callSite Source
 			}
 		}
 	}()
+	for i, parameter := range fn.Params {
+		var value interface{}
+		if i < len(args) {
+			value = args[i]
+		} else {
+			value, err = eval(parameter.Default, child)
+			if err != nil {
+				return nil, addCallStack(err, child)
+			}
+		}
+		child.Define(parameter.Name, value)
+	}
 	err = execBlock(fn.Body, child)
 	return nil, addCallStack(err, child)
 }

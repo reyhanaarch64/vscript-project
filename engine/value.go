@@ -14,7 +14,7 @@ type ReturnSignal struct {
 
 type Function struct {
 	Name     string
-	Params   []string
+	Params   []Parameter
 	Body     *BlockStmt
 	Closure  *Env
 	Position SourcePosition

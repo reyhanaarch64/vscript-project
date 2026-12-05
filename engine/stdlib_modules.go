@@ -11,6 +11,8 @@ func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource
 		exports = map[string]interface{}{"path": pathModule()}
 	case "std:json":
 		exports = map[string]interface{}{"json": jsonModule()}
+	case "std:string":
+		exports = map[string]interface{}{"string": stringModule()}
 	case "std:env":
 		exports = map[string]interface{}{"env": environmentModule()}
 	case "std:time":
