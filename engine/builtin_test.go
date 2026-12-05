@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -311,6 +312,120 @@ std.fs.writeFile(%q, std.json.encode({
 	if result["port"] == float64(0) || result["status"] != float64(http.StatusCreated) ||
 		result["body"] != "GET /hello geats" || result["header"] != "local" {
 		t.Fatalf("unexpected request/response round trip: %#v", result)
+	}
+}
+
+func TestHTTPServerLogsAsyncHandlerErrorsWithSourceAndStack(t *testing.T) {
+	tests := []struct {
+		name        string
+		handlerBody string
+		imports     string
+		wantCode    string
+		wantMessage string
+	}{
+		{
+			name:        "runtime",
+			handlerBody: `return divide();`,
+			imports:     `function divide() { return 1 / 0; }`,
+			wantCode:    "E3001",
+			wantMessage: "division by zero",
+		},
+		{
+			name:        "library",
+			handlerBody: `return std.fs.readFile(%q);`,
+			imports:     `import std from "std:fs";`,
+			wantCode:    "E5001",
+			wantMessage: "no such file",
+		},
+		{
+			name:        "throw",
+			handlerBody: `throw "async boom";`,
+			wantCode:    "E3001",
+			wantMessage: "uncaught thrown value: async boom",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			missingFile := filepath.Join(t.TempDir(), "missing.txt")
+			handlerBody := test.handlerBody
+			if strings.Contains(handlerBody, "%q") {
+				handlerBody = fmt.Sprintf(handlerBody, missingFile)
+			}
+			logPath := filepath.Join(t.TempDir(), "stderr.log")
+			logFile, err := os.Create(logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			oldStderr := os.Stderr
+			os.Stderr = logFile
+			source := fmt.Sprintf(`
+import std from "std:http";
+%s
+function makeHandler() {
+    function handler(request) {
+        %s
+    }
+    return handler;
+}
+let handler = makeHandler();
+let server = std.HttpServer(0, handler);
+let response = std.HttpReq("GET", "http://" + server.address + "/");
+server.close();
+if response.status != 500 {
+    throw "expected HTTP 500";
+}
+`, test.imports, handlerBody)
+			runErr := Run(source, "async-handler.gts")
+			os.Stderr = oldStderr
+			if closeErr := logFile.Close(); closeErr != nil {
+				t.Fatal(closeErr)
+			}
+			if runErr != nil {
+				t.Fatal(runErr)
+			}
+			log, err := os.ReadFile(logPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			text := string(log)
+			if !strings.Contains(text, test.wantCode) || !strings.Contains(text, test.wantMessage) ||
+				!strings.Contains(text, "async-handler.gts:") || !strings.Contains(text, "in handler") {
+				t.Fatalf("async handler diagnostic lacks source, code, message, or stack: %s", text)
+			}
+			if strings.Contains(text, "in makeHandler") {
+				t.Fatalf("async handler inherited a stale function frame: %s", text)
+			}
+			if test.name == "runtime" && !strings.Contains(text, "in divide called at async-handler.gts:") {
+				t.Fatalf("nested async stack missing: %s", text)
+			}
+		})
+	}
+}
+
+func TestHTTPServerClosesWhenProgramThrows(t *testing.T) {
+	addressPath := filepath.Join(t.TempDir(), "server-address.txt")
+	source := fmt.Sprintf(`
+import std from "std:http";
+import std from "std:fs";
+function handler(request) { return "ok"; }
+let server = std.HttpServer(0, handler);
+std.fs.writeFile(%q, server.address);
+throw "stop";
+`, addressPath)
+	if err := Run(source, "http-cleanup.gts"); err == nil {
+		t.Fatal("expected uncaught throw")
+	}
+	address, err := os.ReadFile(addressPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", string(address))
+	if err != nil {
+		t.Fatalf("HTTP server listener was not closed after throw: %v", err)
+	}
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

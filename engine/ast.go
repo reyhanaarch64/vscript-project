@@ -78,9 +78,10 @@ type ReturnStmt struct{ Value Expr }
 func (ReturnStmt) stmtNode() {}
 
 type FunctionStmt struct {
-	Name   string
-	Params []string
-	Body   *BlockStmt
+	Name     string
+	Params   []string
+	Body     *BlockStmt
+	Position SourcePosition
 }
 
 func (FunctionStmt) stmtNode() {}

@@ -2,6 +2,7 @@ package engine
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -53,6 +54,7 @@ let result = {
     "runtimeType": runtimeError.type,
     "runtimeMessage": runtimeError.message,
     "runtimeLine": runtimeError.line,
+    "runtimeStack":   runtimeError.stack,
     "libraryCode": libraryError.code,
     "libraryType": libraryError.type,
     "libraryMessage": libraryError.message,
@@ -88,6 +90,10 @@ std.fs.writeFile(%q, std.json.encode(result));
 	}
 	if result["runtimeLine"] != float64(lineNumberOf(source, "return 10 / 0;")) {
 		t.Errorf("runtime error line = %#v", result["runtimeLine"])
+	}
+	stack, ok := result["runtimeStack"].([]interface{})
+	if !ok || len(stack) != 1 || stack[0].(map[string]interface{})["function"] != "failAtRuntime" {
+		t.Errorf("unexpected runtime stack: %#v", result["runtimeStack"])
 	}
 	if result["libraryLine"] != float64(lineNumberOf(source, "std.fs.readFile(")) {
 		t.Errorf("library error line = %#v", result["libraryLine"])
@@ -193,6 +199,74 @@ func TestUncaughtThrowReturnsLocatedRuntimeDiagnostic(t *testing.T) {
 	}
 	if diagnostic.Position.Filename != "throw.gts" || diagnostic.Position.Line != 1 || diagnostic.Position.Column != 1 {
 		t.Fatalf("unexpected source position: %#v", diagnostic.Position)
+	}
+}
+
+func TestUncaughtThrowIncludesNestedFunctionStack(t *testing.T) {
+	source := `function outer() {
+    inner();
+}
+function inner() {
+    throw "boom";
+}
+outer();
+`
+	err := Run(source, "nested-throw.gts")
+	diagnostic, ok := err.(*DiagnosticError)
+	if !ok {
+		t.Fatalf("got error %v, want DiagnosticError", err)
+	}
+	if len(diagnostic.Stack) != 2 || diagnostic.Stack[0].Function != "outer" || diagnostic.Stack[1].Function != "inner" {
+		t.Fatalf("unexpected throw stack: %#v", diagnostic.Stack)
+	}
+	formatted := FormatError(err)
+	if !strings.Contains(formatted, "in inner called at nested-throw.gts:2:") ||
+		!strings.Contains(formatted, "in outer called at nested-throw.gts:7:") {
+		t.Fatalf("formatted diagnostic omitted nested stack: %s", formatted)
+	}
+}
+
+func TestRethrownErrorPreservesOriginalStack(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "stack.json")
+	source := fmt.Sprintf(`
+import std from "std:fs";
+import std from "std:json";
+function rethrow() {
+    try {
+        let value = missingName;
+    } catch (err) {
+        throw err;
+    }
+}
+try {
+    rethrow();
+} catch (err) {
+    std.fs.writeFile(%q, std.json.encode(err.stack));
+}
+`, output)
+	if err := Run(source, "rethrow-stack.gts"); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stack []map[string]interface{}
+	if err := json.Unmarshal(data, &stack); err != nil {
+		t.Fatal(err)
+	}
+	if len(stack) != 1 || stack[0]["function"] != "rethrow" {
+		t.Fatalf("rethrow should preserve the original frame without duplicating it: %#v", stack)
+	}
+}
+
+func TestFormatErrorPreservesPrimaryAndCleanupErrors(t *testing.T) {
+	primary := diagnosticAt(SourcePosition{Filename: "primary.gts", Line: 2, Column: 3}, "runtime error", "division by zero")
+	cleanup := libraryCallError(fmt.Errorf("database close failed"))
+	formatted := FormatError(errors.Join(primary, cleanup))
+	if !strings.HasPrefix(formatted, "primary.gts:2:3: error E3001: division by zero") ||
+		!strings.Contains(formatted, "cleanup error: error E5001: database close failed") {
+		t.Fatalf("unexpected combined diagnostic: %s", formatted)
 	}
 }
 

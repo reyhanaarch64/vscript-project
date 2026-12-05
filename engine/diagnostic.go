@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 type SourcePosition struct {
@@ -29,6 +30,13 @@ type DiagnosticError struct {
 	Position SourcePosition
 	Kind     string
 	Message  string
+	Stack    []CallFrame
+}
+
+type CallFrame struct {
+	Function    string
+	CallSite    SourcePosition
+	Declaration SourcePosition
 }
 
 func (e *DiagnosticError) Error() string {
@@ -104,6 +112,7 @@ func errorValue(err error, fallbackPosition SourcePosition) map[string]interface
 		"file":    file,
 		"line":    line,
 		"column":  column,
+		"stack":   callStackValue(diagnostic.Stack),
 	}
 }
 
@@ -122,7 +131,12 @@ func thrownValueError(value interface{}, position SourcePosition) error {
 			if column, ok := fields["column"].(float64); ok {
 				originalPosition.Column = int(column)
 			}
-			return diagnosticAt(originalPosition, errorKind(code), message)
+			return &DiagnosticError{
+				Position: originalPosition,
+				Kind:     errorKind(code),
+				Message:  message,
+				Stack:    callStackFromValue(fields["stack"]),
+			}
 		}
 	}
 	return diagnosticAt(position, "runtime error", "uncaught thrown value: "+formatValue(value))
@@ -145,7 +159,12 @@ func addErrorLocation(err error, position SourcePosition, kind string) error {
 		if diagnostic.Position.Line > 0 {
 			return err
 		}
-		return diagnosticAt(position, diagnostic.Kind, diagnostic.Message)
+		return &DiagnosticError{
+			Position: position,
+			Kind:     diagnostic.Kind,
+			Message:  diagnostic.Message,
+			Stack:    diagnostic.Stack,
+		}
 	}
 	return diagnosticAt(position, kind, err.Error())
 }
@@ -164,18 +183,143 @@ func libraryCallError(err error) error {
 func FormatError(err error) string {
 	var diagnostic *DiagnosticError
 	if !errors.As(err, &diagnostic) {
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			parts := make([]string, 0)
+			for i, child := range joined.Unwrap() {
+				if i == 0 {
+					parts = append(parts, FormatError(child))
+				} else {
+					parts = append(parts, "cleanup error: "+FormatError(child))
+				}
+			}
+			return strings.Join(parts, "\n")
+		}
 		return "error E9001: " + err.Error()
 	}
-	if diagnostic.Position.Line == 0 || diagnostic.Position.Filename == "" {
-		return diagnostic.Error()
+	message := diagnostic.Error()
+	if diagnostic.Position.Line > 0 && diagnostic.Position.Filename != "" {
+		message = fmt.Sprintf("%s:%d:%d: error %s: %s",
+			diagnostic.Position.Filename,
+			diagnostic.Position.Line,
+			diagnostic.Position.Column,
+			errorCode(diagnostic.Kind),
+			diagnostic.Message,
+		)
 	}
-	return fmt.Sprintf("%s:%d:%d: error %s: %s",
-		diagnostic.Position.Filename,
-		diagnostic.Position.Line,
-		diagnostic.Position.Column,
-		errorCode(diagnostic.Kind),
-		diagnostic.Message,
-	)
+	for i := len(diagnostic.Stack) - 1; i >= 0; i-- {
+		frame := diagnostic.Stack[i]
+		if frame.CallSite.Line > 0 {
+			message += fmt.Sprintf("\nin %s called at %s", frame.Function, formatSourcePosition(frame.CallSite))
+		} else if frame.Declaration.Line > 0 {
+			message += fmt.Sprintf("\nin %s defined at %s", frame.Function, formatSourcePosition(frame.Declaration))
+		} else {
+			message += "\nin " + frame.Function
+		}
+	}
+	if joined, ok := err.(interface{ Unwrap() []error }); ok {
+		children := joined.Unwrap()
+		if len(children) > 1 {
+			for _, child := range children[1:] {
+				message += "\ncleanup error: " + FormatError(child)
+			}
+		}
+	}
+	return message
+}
+
+func formatSourcePosition(position SourcePosition) string {
+	if position.Filename == "" {
+		return fmt.Sprintf("line %d, column %d", position.Line, position.Column)
+	}
+	return fmt.Sprintf("%s:%d:%d", position.Filename, position.Line, position.Column)
+}
+
+func callStackValue(stack []CallFrame) []interface{} {
+	out := make([]interface{}, len(stack))
+	for i, frame := range stack {
+		file, line, column := frame.CallSite.Filename, frame.CallSite.Line, frame.CallSite.Column
+		location := "call"
+		if line == 0 {
+			file, line, column = frame.Declaration.Filename, frame.Declaration.Line, frame.Declaration.Column
+			location = "definition"
+		}
+		var fileValue, lineValue, columnValue interface{}
+		if file != "" {
+			fileValue = file
+		}
+		if line > 0 {
+			lineValue = float64(line)
+		}
+		if column > 0 {
+			columnValue = float64(column)
+		}
+		out[i] = map[string]interface{}{
+			"function": frame.Function,
+			"file":     fileValue,
+			"line":     lineValue,
+			"column":   columnValue,
+			"location": location,
+		}
+	}
+	return out
+}
+
+func callStackFromValue(value interface{}) []CallFrame {
+	items, ok := value.([]interface{})
+	if !ok {
+		return nil
+	}
+	stack := make([]CallFrame, 0, len(items))
+	for _, item := range items {
+		fields, ok := item.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		function, ok := fields["function"].(string)
+		if !ok {
+			continue
+		}
+		position := SourcePosition{}
+		position.Filename, _ = fields["file"].(string)
+		if line, ok := fields["line"].(float64); ok {
+			position.Line = int(line)
+		}
+		if column, ok := fields["column"].(float64); ok {
+			position.Column = int(column)
+		}
+		frame := CallFrame{Function: function}
+		if fields["location"] == "definition" {
+			frame.Declaration = position
+		} else {
+			frame.CallSite = position
+		}
+		stack = append(stack, frame)
+	}
+	return stack
+}
+
+func thrownValueHasStack(value interface{}) bool {
+	fields, ok := value.(map[string]interface{})
+	if !ok {
+		return false
+	}
+	return len(callStackFromValue(fields["stack"])) > 0
+}
+
+func addCallStack(err error, env *Env) error {
+	if err == nil || env == nil || len(env.callStack) == 0 {
+		return err
+	}
+	var diagnostic *DiagnosticError
+	if !errors.As(err, &diagnostic) || len(diagnostic.Stack) > 0 {
+		return err
+	}
+	return &DiagnosticError{
+		Position: diagnostic.Position,
+		Kind:     diagnostic.Kind,
+		Message:  diagnostic.Message,
+		Stack:    append([]CallFrame(nil), env.callStack...),
+	}
 }
 
 func unwrapLocatedExpr(expr Expr) Expr {

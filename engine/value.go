@@ -12,15 +12,19 @@ type ReturnSignal struct {
 }
 
 type Function struct {
-	Params  []string
-	Body    *BlockStmt
-	Closure *Env
+	Name     string
+	Params   []string
+	Body     *BlockStmt
+	Closure  *Env
+	Position SourcePosition
 }
 
 type Env struct {
-	mu     sync.RWMutex
-	values map[string]interface{}
-	parent *Env
+	mu        sync.RWMutex
+	values    map[string]interface{}
+	parent    *Env
+	runtime   *moduleRuntime
+	callStack []CallFrame
 }
 
 func NewEnv(parent *Env) *Env { return &Env{values: map[string]interface{}{}, parent: parent} }

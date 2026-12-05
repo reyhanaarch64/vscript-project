@@ -18,4 +18,5 @@
 - menambahkan diagnostik CLI satu baris berbahasa inggris dengan kode error dan lokasi source
 - menampilkan error berwarna merah di terminal interaktif; `geats --help` tersedia dalam bahasa inggris
 - menambahkan `try`/`catch`/`throw` serta `finally` opsional untuk error runtime/library synchronous
+- menambahkan stack trace function per execution context, diagnostik HTTP callback asynchronous dengan kode/lokasi, dan pelaporan cleanup error tanpa menghilangkan error utama
 - membangun CLI tanpa CGO atau library native

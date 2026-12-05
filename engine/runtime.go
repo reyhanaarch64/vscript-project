@@ -2,6 +2,7 @@ package engine
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -104,20 +105,17 @@ func projectModuleResolverFromWorkingDirectory() (ProjectModuleResolver, error) 
 }
 
 func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, args []string) (err error) {
+	var runtime *moduleRuntime
 	defer func() {
 		if r := recover(); r != nil {
-			switch x := r.(type) {
-			case BreakSignal:
-				err = diagnosticAt(x.Position, "runtime error", "break is only valid inside a loop")
-			case ContinueSignal:
-				err = diagnosticAt(x.Position, "runtime error", "continue is only valid inside a loop")
-			case ReturnSignal:
-				err = diagnosticAt(x.Position, "runtime error", "return is only valid inside a function")
-			case ThrowSignal:
-				err = thrownValueError(x.Value, x.Position)
-			default:
-				err = fmt.Errorf("%s: internal runtime error: %v", filename, x)
-			}
+			err = recoveredRuntimeError(r, filename)
+		}
+		if runtime == nil {
+			return
+		}
+		cleanupErr := errors.Join(runtime.closeServers(), runtime.closeSQLiteDatabases())
+		if cleanupErr != nil {
+			err = errors.Join(err, libraryCallError(cleanupErr))
 		}
 	}()
 	if resolver == nil {
@@ -127,27 +125,38 @@ func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, ar
 	if err != nil {
 		return err
 	}
-	runtime := &moduleRuntime{
+	runtime = &moduleRuntime{
 		resolver:    resolver,
 		cache:       map[string]map[string]interface{}{},
 		loading:     map[string]bool{},
 		programArgs: append([]string(nil), args...),
 		inputReader: bufio.NewReader(os.Stdin),
 	}
-	defer func() {
-		if closeErr := runtime.closeServers(); err == nil && closeErr != nil {
-			err = libraryCallError(closeErr)
-		}
-		if closeErr := runtime.closeSQLiteDatabases(); err == nil && closeErr != nil {
-			err = libraryCallError(closeErr)
-		}
-	}()
 	env := newProgramEnv(filename, runtime)
 	_, err = runtime.executeProgram(program, filename, env)
 	if err == nil {
 		err = libraryCallError(runtime.waitForServers())
 	}
 	return err
+}
+
+func recoveredRuntimeError(recovered interface{}, filename string) error {
+	switch signal := recovered.(type) {
+	case BreakSignal:
+		return diagnosticAt(signal.Position, "runtime error", "break is only valid inside a loop")
+	case ContinueSignal:
+		return diagnosticAt(signal.Position, "runtime error", "continue is only valid inside a loop")
+	case ReturnSignal:
+		return diagnosticAt(signal.Position, "runtime error", "return is only valid inside a function")
+	case ThrowSignal:
+		diagnostic, _ := thrownValueError(signal.Value, signal.Position).(*DiagnosticError)
+		if !thrownValueHasStack(signal.Value) {
+			diagnostic.Stack = append(diagnostic.Stack, signal.Stack...)
+		}
+		return diagnostic
+	default:
+		return diagnosticAt(SourcePosition{Filename: filename}, "internal error", fmt.Sprintf("internal runtime error: %v", recovered))
+	}
 }
 
 func parseProgram(source, filename string) (*Program, error) {
@@ -160,6 +169,7 @@ func parseProgram(source, filename string) (*Program, error) {
 
 func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
 	env := NewEnv(nil)
+	env.runtime = runtime
 	env.Define("__file", filename)
 	env.Define("print", printStream{})
 	env.Define("input", inputBuiltin(runtime))
@@ -326,7 +336,13 @@ func execStmt(stmt Stmt, env *Env) error {
 	case AssignStmt:
 		return assignTarget(s.Target, s.Value, env)
 	case FunctionStmt:
-		env.Define(s.Name, &Function{Params: s.Params, Body: s.Body, Closure: env})
+		env.Define(s.Name, &Function{
+			Name:     s.Name,
+			Params:   s.Params,
+			Body:     s.Body,
+			Closure:  env,
+			Position: s.Position,
+		})
 		return nil
 	case ImportStmt:
 		return fmt.Errorf("imports are only allowed at the top level")
@@ -450,14 +466,17 @@ func execLocatedStmt(stmt LocatedStmt, env *Env) (err error) {
 				}
 				panic(signal)
 			default:
-				err = diagnosticAt(stmt.Position, "internal error", fmt.Sprintf("internal runtime error: %v", recovered))
+				err = addCallStack(
+					diagnosticAt(stmt.Position, "internal error", fmt.Sprintf("internal runtime error: %v", recovered)),
+					env,
+				)
 			}
 		}
 	}()
 	if tryStmt, ok := stmt.Statement.(TryStmt); ok {
-		return addRuntimeLocation(execTryStmt(tryStmt, env, stmt.Position), stmt.Position)
+		return addCallStack(addRuntimeLocation(execTryStmt(tryStmt, env, stmt.Position), stmt.Position), env)
 	}
-	return addRuntimeLocation(execStmt(stmt.Statement, env), stmt.Position)
+	return addCallStack(addRuntimeLocation(execStmt(stmt.Statement, env), stmt.Position), env)
 }
 
 func execTryStmt(stmt TryStmt, env *Env, position SourcePosition) error {
@@ -634,8 +653,14 @@ func execBlock(b *BlockStmt, env *Env) (err error) {
 func eval(expr Expr, env *Env) (interface{}, error) {
 	switch e := expr.(type) {
 	case LocatedExpr:
-		value, err := eval(e.Expression, env)
-		return value, addRuntimeLocation(err, e.Position)
+		var value interface{}
+		var err error
+		if call, ok := e.Expression.(CallExpr); ok {
+			value, err = evalCallAt(call, env, e.Position)
+		} else {
+			value, err = eval(e.Expression, env)
+		}
+		return value, addCallStack(addRuntimeLocation(err, e.Position), env)
 	case LiteralExpr:
 		return e.Value, nil
 	case VariableExpr:
@@ -842,6 +867,10 @@ func compareValues(left, right interface{}, op TokenKind) (bool, error) {
 	}
 }
 func evalCall(e CallExpr, env *Env) (interface{}, error) {
+	return evalCallAt(e, env, SourcePosition{})
+}
+
+func evalCallAt(e CallExpr, env *Env, position SourcePosition) (interface{}, error) {
 	callee, err := eval(e.Callee, env)
 	if err != nil {
 		return nil, err
@@ -854,10 +883,10 @@ func evalCall(e CallExpr, env *Env) (interface{}, error) {
 		}
 		args[i] = v
 	}
-	return callValue(callee, args)
+	return callValue(callee, args, env, position)
 }
 
-func callValue(callee interface{}, args []interface{}) (interface{}, error) {
+func callValue(callee interface{}, args []interface{}, caller *Env, position SourcePosition) (interface{}, error) {
 	switch fn := callee.(type) {
 	case func([]interface{}) (interface{}, error):
 		value, err := fn(args)
@@ -866,17 +895,29 @@ func callValue(callee interface{}, args []interface{}) (interface{}, error) {
 		value, err := fn.call(args)
 		return value, libraryCallError(err)
 	case *Function:
-		return callFunction(fn, args)
+		return callFunction(fn, args, caller, position)
 	default:
 		return nil, fmt.Errorf("value is not callable")
 	}
 }
 
-func callFunction(fn *Function, args []interface{}) (ret interface{}, err error) {
+func callFunction(fn *Function, args []interface{}, caller *Env, callSite SourcePosition) (ret interface{}, err error) {
 	if len(args) != len(fn.Params) {
 		return nil, fmt.Errorf("function expects %d argument(s), got %d", len(fn.Params), len(args))
 	}
 	child := NewEnv(fn.Closure)
+	if caller == nil {
+		caller = fn.Closure
+	}
+	if caller != nil {
+		child.runtime = caller.runtime
+		child.callStack = append([]CallFrame(nil), caller.callStack...)
+	}
+	if child.runtime == nil && fn.Closure != nil {
+		child.runtime = fn.Closure.runtime
+	}
+	frame := CallFrame{Function: fn.Name, CallSite: callSite, Declaration: fn.Position}
+	child.callStack = append(child.callStack, frame)
 	for i, p := range fn.Params {
 		child.Define(p, args[i])
 	}
@@ -888,17 +929,20 @@ func callFunction(fn *Function, args []interface{}) (ret interface{}, err error)
 				err = nil
 			case BreakSignal:
 				ret = nil
-				err = diagnosticAt(x.Position, "runtime error", "break cannot escape a function")
+				err = addCallStack(diagnosticAt(x.Position, "runtime error", "break cannot escape a function"), child)
 			case ContinueSignal:
 				ret = nil
-				err = diagnosticAt(x.Position, "runtime error", "continue cannot escape a function")
+				err = addCallStack(diagnosticAt(x.Position, "runtime error", "continue cannot escape a function"), child)
+			case ThrowSignal:
+				x.Stack = append([]CallFrame{frame}, x.Stack...)
+				panic(x)
 			default:
 				panic(r)
 			}
 		}
 	}()
 	err = execBlock(fn.Body, child)
-	return nil, err
+	return nil, addCallStack(err, child)
 }
 func property(v interface{}, name string) interface{} {
 	switch x := v.(type) {

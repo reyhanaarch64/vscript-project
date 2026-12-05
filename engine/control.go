@@ -11,4 +11,5 @@ type ContinueSignal struct {
 type ThrowSignal struct {
 	Value    interface{}
 	Position SourcePosition
+	Stack    []CallFrame
 }

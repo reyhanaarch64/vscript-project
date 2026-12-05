@@ -10,11 +10,11 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 
 | tahap | status | ringkasan |
 |---|---|---|
-| 0. kontrak semantik | sebagian | perilaku utama sudah didokumentasikan di `SPEC.md`; cakupan test, diagnostik di jalur async/cleanup, dan beberapa keputusan desain masih perlu dituntaskan. |
+| 0. kontrak semantik | sebagian | perilaku utama sudah didokumentasikan di `SPEC.md`; cakupan test beberapa semantik bahasa dan sejumlah keputusan desain masih perlu dituntaskan. |
 | 1. collection | sebagian | mutation array/object selesai; helper collection dan iterasi belum tersedia. |
 | 2. iterasi dan library data | belum dimulai | iterasi collection dan JSON decode belum tersedia. |
 | 3. string dan fungsi | belum dimulai | string utilities, lambda, dan parameter opsional belum tersedia. |
-| 4. error handling | sebagian | `try`/`catch`/`throw` dan `finally` untuk error synchronous tersedia; error async dan stack trace belum ditangani penuh. |
+| 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
 | 5. module dan package | sebagian | module dan package lokal selesai; konfigurasi project, lockfile, registry, dan downloader belum tersedia. |
 | 6. standard library dan CLI | sebagian | sebagian besar API sistem serta `--help` tersedia; exit control, beberapa kebijakan, dan integrasi CLI berbasis subprocess masih tersisa. |
 | 7. tooling | sebagian | diagnostik CLI ringkas berkode dan `--help` sudah diperbarui; REPL, formatter, test runner, debugger, dan linter belum tersedia. |
@@ -165,14 +165,15 @@ person.name = "hana";
 - [x] error tak tertangani menghasilkan exit status non-zero; error synchronous menampilkan lokasi source jika tersedia.
 - [x] dukung `try`/`catch (error)`/`throw expression` dan `finally` opsional, termasuk cleanup pada `return`, `break`, `continue`, dan error.
 - [x] bedakan nilai yang dilempar program dari error runtime/library; error runtime/library ditangkap sebagai object bertipe dengan kode dan lokasi, sementara nilai custom diteruskan apa adanya.
-- [~] error async dan cleanup belum selalu membawa lokasi source.
+- [x] error callback HTTP asynchronous mempertahankan kode, lokasi source, dan stack trace; kegagalan handler menghasilkan HTTP 500 dan diagnostik stderr.
+- [x] error cleanup tidak menimpa error utama; kegagalan cleanup dilaporkan terpisah.
 - [x] error hanya ditangkap oleh blok `catch` eksplisit; nilai error tidak diubah menjadi `null`.
-- evaluasi stack trace function sederhana jika dapat dilakukan tanpa membuat runtime sulit dirawat.
+- [x] sertakan stack trace function sederhana per execution context tanpa state global yang mencampur request concurrent.
 
 **kriteria selesai:**
 
-- [~] tes mencakup nested try/catch, rethrow, runtime/library error, throw tak tertangani, dan `finally` pada control flow; cakupan library dan HTTP asynchronous masih perlu diperluas.
-- [~] `finally` tetap berjalan pada error tak tertangani dan sudah dites lewat cleanup file; tes cleanup resource/network yang lebih luas masih diperlukan.
+- [x] tes mencakup nested try/catch, rethrow, runtime/library error, throw tak tertangani, stack trace, `finally` pada control flow, dan error handler HTTP asynchronous.
+- [x] tes memastikan cleanup SQLite dan server HTTP berjalan saat error tak tertangani; error cleanup tidak menggantikan error utama.
 
 ### tahap 5: module dan project layout — selesai untuk module lokal
 

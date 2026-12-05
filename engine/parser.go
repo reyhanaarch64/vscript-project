@@ -245,7 +245,7 @@ func (p *Parser) functionStmt() (Stmt, error) {
 	if err != nil {
 		return nil, err
 	}
-	return FunctionStmt{Name: name.Text, Params: params, Body: body}, nil
+	return FunctionStmt{Name: name.Text, Params: params, Body: body, Position: p.sourcePosition(name)}, nil
 }
 
 func (p *Parser) ifStmt() (Stmt, error) {

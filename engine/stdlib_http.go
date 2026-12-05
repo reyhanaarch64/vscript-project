@@ -167,15 +167,14 @@ func scriptHTTPHandler(handler interface{}, handlerMu *sync.Mutex) http.Handler 
 		result, callErr := invokeHTTPHandler(handler, request)
 		handlerMu.Unlock()
 		if callErr != nil {
-			callErr = libraryCallError(callErr)
-			fmt.Fprintf(os.Stderr, "geats: HttpServer handler error: %v\n", callErr)
+			fmt.Fprintf(os.Stderr, "geats: HttpServer handler error: %s\n", FormatError(callErr))
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
 		response, responseErr := normalizeHTTPResponse(result)
 		if responseErr != nil {
-			responseErr = libraryCallError(responseErr)
-			fmt.Fprintf(os.Stderr, "geats: HttpServer response error: %v\n", responseErr)
+			responseErr = httpHandlerError(responseErr, handler)
+			fmt.Fprintf(os.Stderr, "geats: HttpServer response error: %s\n", FormatError(responseErr))
 			http.Error(w, "internal server error", http.StatusInternalServerError)
 			return
 		}
@@ -196,10 +195,42 @@ func invokeHTTPHandler(handler interface{}, request map[string]interface{}) (res
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			result = nil
-			err = fmt.Errorf("panic while running HTTP handler: %v", recovered)
+			err = recoveredRuntimeError(recovered, "")
 		}
 	}()
-	return callValue(handler, []interface{}{request})
+	var caller *Env
+	if fn, ok := handler.(*Function); ok {
+		caller = NewEnv(nil)
+		if fn.Closure != nil {
+			caller.runtime = fn.Closure.runtime
+		}
+	}
+	return callValue(handler, []interface{}{request}, caller, SourcePosition{})
+}
+
+func httpHandlerError(err error, handler interface{}) error {
+	err = libraryCallError(err)
+	fn, ok := handler.(*Function)
+	if !ok {
+		return err
+	}
+	var diagnostic *DiagnosticError
+	if !errors.As(err, &diagnostic) {
+		return err
+	}
+	position := fn.Position
+	if diagnostic.Position.Line > 0 {
+		position = diagnostic.Position
+	}
+	return &DiagnosticError{
+		Position: position,
+		Kind:     diagnostic.Kind,
+		Message:  diagnostic.Message,
+		Stack: []CallFrame{{
+			Function:    fn.Name,
+			Declaration: fn.Position,
+		}},
+	}
 }
 
 type normalizedHTTPResponse struct {
