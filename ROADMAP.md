@@ -13,12 +13,11 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | 0. kontrak semantik | selesai | scope, assignment variable, range fractional, diagnostik, dan batas konversi angka sudah ditetapkan, didokumentasikan, dan dites. |
 | 1. collection | selesai | mutasi, helper array, dan utility object tersedia dengan perilaku alias/order yang terdokumentasi. |
 | 2. iterasi dan library data | selesai | iterasi array/object deterministik dan `std.json.decode` tersedia dan dites. |
-| 3. string dan fungsi | selesai | string utilities Unicode, function expression/closure, default parameter, dan return kosong tersedia dan dites. |
+| 3. string dan fungsi | selesai | string utilities Unicode, template string interpolation, function expression/closure, default parameter, dan return kosong tersedia dan dites. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
-| 5. module dan package | selesai | module lokal, package lokal, deklarasi dependency Git di `module.yaml`, resolver dependency transitif, cache, dan `module.lock.yaml` tersedia. |
-| 6. standard library dan CLI | selesai | exit status, semantik filesystem/path, HTTP client limits/header values, serta tes subprocess CLI tersedia. |
+| 5. module dan package | selesai | module lokal, package lokal, deklarasi dependency Git di `modules.yaml`, resolver dependency transitif, cache, dan `modules.lock.yaml` tersedia. |
+| 6. standard library dan CLI | selesai | exit status, filesystem/path, HTTP, SMTP TLS eksperimental, UUID, regex, Base64, inline eval, dan syntax check tersedia. |
 | 7. tooling | selesai | REPL persistent, formatter idempotent, test runner dengan assertion, execution trace, dan static linter tersedia. |
-| 8. tipe data wajib dan fitur lanjutan | perencanaan | kebutuhan tipe data wajib sudah dicatat, tetapi desain final dan implementasi belum ada. |
 
 ## prinsip pengembangan
 
@@ -27,7 +26,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - pertahankan sintaks yang sudah dipakai, kecuali perubahan breaking disepakati dan didokumentasikan.
 - fitur library harus bisa diuji dengan unit test tanpa mengakses jaringan publik atau filesystem di luar direktori sementara.
 - pisahkan fitur inti bahasa, standard library, CLI, dan tooling agar perubahan di satu bagian tidak memaksa perubahan di bagian lain.
-- jangan menambahkan class, concurrency, atau type system penuh sebelum fondasi scope, collection, module, dan error selesai.
+- jangan menambahkan class atau concurrency sebelum fondasi scope, collection, module, dan error selesai.
 
 ## kondisi saat ini
 
@@ -36,24 +35,27 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - tipe nilai: number (`float64` di runtime), string, boolean, `null`, array, dan object.
 - array menyediakan `push`, `pop`, `contains`, `join`, dan `slice`; object menyediakan `keys`, `values`, dan `hasKey`.
 - deklarasi variable memakai `let`, assignment variable, dan function declaration bernama.
+- template string backtick mendukung interpolation `${expression}`; `+=`/`-=` tersedia untuk target assignment.
 - function mendukung parameter positional, trailing default parameter, closure, recursion, function expression, dan `return`.
 - `if`/`else if`/`else`, `for` dengan range integer inklusif atau iterasi array/object, `while`, `break`, dan `continue`.
 - operator unary `!`, `+`, `-`; aritmatika `+`, `-`, `*`, `/`, `%`; equality; perbandingan; dan boolean `&&`/`||`.
 - short-circuit untuk `&&`/`||`; hasil operator tersebut boolean.
 - akses array/string dengan index, akses object dengan key, dan property `length` untuk string, array, dan object.
-- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
+- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
 - input/output dasar adalah fitur inti tanpa import: `input(prompt?)` membaca stdin; `print(...)` dan `print.out(...)` menulis ke stdout; `print.err(...)` menulis ke stderr.
 - filesystem, path, JSON encode/decode, string utilities, environment variable, dan waktu tersedia melalui `std.fs`, `std.path`, `std.json`, `std.string`, `std.env`, dan `std.time`.
 - HTTP client `std.HttpReq(method, url, body?, headers?)` menghasilkan object `status`, `body`, `ok`, dan `headers`.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
 - `std.sqlite` menyediakan database SQLite, parameter binding, query row ke object, dan transaksi.
+- `std.mail.send(config)` mengirim email melalui SMTP dengan TLS dan mendukung text/HTML serta attachment; statusnya eksperimental karena pengiriman ke provider eksternal belum terverifikasi.
 - `exit(code)` mengembalikan status 0–255 setelah blok `finally` dan cleanup resource runtime selesai.
 - path relatif filesystem dihitung dari working directory proses; `std.fs.exists`/`isFile`/`isDir` hanya mengembalikan false untuk path yang tidak ada dan meneruskan error lain.
 - HTTP client punya timeout/batas response yang dapat dikonfigurasi dan mempertahankan seluruh nilai header.
-- package lokal di `.geats_modules/<nama>/` dapat di-import lewat nama package; `manifest.toml` menentukan entry `.gts`.
+- package lokal di `.geats_modules/<nama>/` dapat di-import lewat nama package; `manifest.yaml` menentukan entry `.gts`.
 - module lokal/package mendukung named import/export, cache per eksekusi, deteksi siklus, dan custom `ModuleResolver`.
 - CLI dapat menjalankan file `.gts` dan menampilkan versi.
+- `geats -e` menjalankan kode inline; `geats --check`/`-c` memeriksa syntax file `.gts`, dengan `-r` untuk subfolder.
 
 ### batasan semantik yang diketahui
 
@@ -63,12 +65,11 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - iterasi collection mengevaluasi iterable sekali dan memakai snapshot dangkal; iterasi object memproses key dalam urutan alfabetis.
 - batas `for` fractional dipotong menuju nol; perilaku ini didokumentasikan dan dipertahankan sebagai kontrak semantik.
 - variadic parameter belum tersedia; default parameter harus berurutan di akhir signature.
-- belum ada string interpolation.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
 - debugger interaktif dengan breakpoint dan evaluasi variable belum tersedia; gunakan `geats trace` untuk melihat statement yang dieksekusi.
 - error lexical/syntax terjadi sebelum runtime; runtime/library synchronous dapat ditangkap. error top-level yang tidak ditangani menghentikan program. callback HTTP asynchronous tidak bisa ditangkap oleh script.
 - runtime menggunakan `nil` Go untuk merepresentasikan `null`; belum ada tipe nilai khusus atau type checking statis.
-- tidak ada string interpolation, variadic parameter, atau method syntax untuk string/array/object.
+- variadic parameter dan method syntax untuk string/array/object belum tersedia.
 
 ## rencana prioritas
 
@@ -152,7 +153,6 @@ person.name = "hana";
 
 - [x] tambahkan `std.string.contains`, `startsWith`, `endsWith`, `split`, `trim`, `replace`, `lower`, `upper`, dan `substring`.
 - [x] konsistenkan index string/substring berdasarkan Unicode code point; grapheme cluster dapat dihitung sebagai beberapa code point.
-- string interpolation ditunda karena memerlukan desain syntax dan evaluasi expression tersendiri.
 - [x] tambahkan anonymous function/lambda dengan capture environment saat function dibuat.
 - [x] tambahkan trailing default parameter yang dievaluasi saat pemanggilan, dengan akses ke parameter sebelumnya dan closure.
 - [x] dukung `return` tanpa expression sebagai `return null`.
@@ -195,10 +195,10 @@ person.name = "hana";
 - [x] cache module berdasarkan stable module ID untuk satu kali eksekusi program.
 - [x] deteksi cyclic import dan laporkan chain module.
 - [x] sediakan `ModuleResolver`/`ModuleSource` abstraction dan `RunWithResolver` agar package resolver kelak dapat ditambahkan tanpa mengubah parser/runtime.
-- [x] resolver package lokal membaca `.geats_modules/<nama>/manifest.toml`, memvalidasi entry `.gts`, dan menjalankan export melalui syntax import module yang sama.
-- [x] deklarasikan dependency Git langsung di `module.yaml`; tidak perlu command package manager.
-- [x] unduh dependency HTTPS/SSH saat import, termasuk dependency transitif dari `module.yaml` package.
-- [x] kunci commit dan SHA-256 package tree ke `module.lock.yaml`, validasi cache, dan tolak konflik package bernama sama.
+- [x] resolver package lokal membaca `.geats_modules/<nama>/manifest.yaml`, memvalidasi entry `.gts`, dan menjalankan export melalui syntax import module yang sama.
+- [x] deklarasikan dependency Git langsung di `modules.yaml`; tidak perlu command package manager.
+- [x] unduh dependency HTTPS/SSH saat import, termasuk dependency transitif dari `modules.yaml` package.
+- [x] kunci commit dan SHA-256 package tree ke `modules.lock.yaml`, validasi cache, dan tolak konflik package bernama sama.
 - [x] dukung package di subdirectory monorepo; tolak Git submodule dan symlink di package.
 - registry package khusus dan pencarian/solusi versi belum tersedia; gunakan repository Git dan ref eksplisit.
 
@@ -210,11 +210,11 @@ person.name = "hana";
 - import dievaluasi pada posisi statement dalam urutan source, bukan hoisted.
 - setiap import mengikat nilai export ke nama lokal. function export mempertahankan closure module; re-assignment variable scalar yang diekspor setelah binding tidak membuat live binding.
 - setiap `Run` membuat cache baru; module tidak di-cache lintas proses atau lintas eksekusi.
-- package specifier bare yang tidak terdaftar di `module.yaml` dan tidak ditemukan di `.geats_modules` hanya dapat di-resolve oleh resolver custom.
-- dependency Git yang dideklarasikan di `module.yaml` diunduh saat di-import; commit dan hash kontennya dicatat di `module.lock.yaml`.
-- package lokal tetap dapat disimpan di `<working-directory>/.geats_modules/<nama>/manifest.toml`.
+- package specifier bare yang tidak terdaftar di `modules.yaml` dan tidak ditemukan di `.geats_modules` hanya dapat di-resolve oleh resolver custom.
+- dependency Git yang dideklarasikan di `modules.yaml` diunduh saat di-import; commit dan hash kontennya dicatat di `modules.lock.yaml`.
+- package lokal tetap dapat disimpan di `<working-directory>/.geats_modules/<nama>/manifest.yaml`.
 - manifest package saat ini memerlukan `name` yang sama dengan specifier dan `entry` yang menunjuk file `.gts` di dalam folder package. `version` dan `description` hanya metadata dan tidak dipakai untuk dependency resolution.
-- registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan eksplisit dalam `module.yaml`.
+- registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan eksplisit dalam `modules.yaml`.
 
 **kriteria selesai:**
 
@@ -222,7 +222,7 @@ person.name = "hana";
 - [x] nested import di-resolve relatif terhadap module yang meng-import.
 - [x] contoh module tersedia di `examples/modules`.
 - [x] program dapat memakai custom resolver tanpa perubahan parser maupun evaluator.
-- [x] package lokal dengan manifest TOML, named/namespace import, nested relative import, cache, dan validasi path.
+- [x] package lokal dengan manifest YAML, named/namespace import, nested relative import, cache, dan validasi path.
 
 ### tahap 6: standard library sistem dan CLI
 
@@ -231,7 +231,7 @@ person.name = "hana";
 **sudah tersedia:**
 
 - [x] standard library dipisah berdasarkan tanggung jawab dan di-import secara eksplisit memakai prefix `std:*`; input/output dasar tetap menjadi fitur inti.
-- [x] modul `std:math`, `std:fs`, `std:path`, `std:json`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
+- [x] modul `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
 - [x] output stdout/stderr melalui `print`, `print.out`, dan `print.err` tanpa import.
 - [x] `input(prompt?)` untuk membaca stdin, prompt opsional, baris terakhir tanpa newline, dan EOF sebagai `null`.
 - [x] HTTP server `std.HttpServer(port, handler, host?)`, response string/object, bind loopback default, batas body 1 MiB, dan graceful shutdown.
@@ -267,38 +267,21 @@ person.name = "hana";
 - [x] test runner dengan builtin `assert`, isolasi per file, dan laporan pass/fail.
 - [x] execution trace dengan source location statement ke stderr.
 - [x] linter untuk deklarasi tak terpakai, shadowing, dan arity yang dapat diperiksa.
+- [x] evaluasi inline lewat `geats -e` dan syntax check non-eksekusi lewat `geats --check`/`-c`, dengan traversal recursive opsional.
 
 **kriteria selesai:**
 
 - [x] setiap tool punya command CLI, dokumentasi, dan tes input/output.
 - [x] tooling menggunakan parser/runtime yang sama dan tidak mengimplementasikan ulang grammar.
 
-### tahap 8: static analysis dan fitur lanjutan
-
-**tujuan:** menambahkan pemeriksaan tipe yang ketat dan mengevaluasi fitur lanjutan setelah fondasi bahasa lebih matang.
-
-**rencana tipe data wajib:**
-
-- [ ] setiap deklarasi variable wajib menyebut tipe secara eksplisit; tipe tidak otomatis disimpulkan dari nilai awal.
-- [ ] evaluasi syntax anotasi tipe. kandidat awal: `let age: number = 18;`; syntax ini belum menjadi kontrak bahasa.
-- [ ] validasi nilai awal dan setiap assignment terhadap tipe deklarasi; ketidakcocokan harus menghasilkan error yang jelas, bukan konversi diam-diam.
-- [ ] tetapkan tipe dasar yang didukung (`number`, `string`, `boolean`, `null`) dan desain tipe array/object, termasuk apakah collection perlu generic seperti `array<number>`.
-- [ ] tetapkan cara menyatakan nilai nullable dan aturan kompatibilitas `null` dengan tipe lain.
-- [ ] tentukan apakah parameter dan return function juga wajib bertipe; rencana awal membatasi kewajiban ke variable, lalu mengevaluasi signature function secara terpisah.
-- [ ] siapkan diagnostik yang menunjukkan nama variable, tipe yang diharapkan, dan tipe aktual.
-- [ ] rancang strategi migrasi untuk source `.gts` yang sudah ada sebelum kewajiban tipe diberlakukan; perubahan ini berpotensi breaking.
-- [ ] tambah tes untuk deklarasi tanpa tipe, initializer salah tipe, assignment salah tipe, collection, nullable value, serta import/export antar-module.
-
-type system wajib ini adalah arah yang diminta untuk rencana pengembangan, tetapi belum diimplementasikan. detail syntax, cakupan tipe, dan strategi migrasi harus ditetapkan sebelum perubahan parser/runtime dimulai.
-
-**opsi yang perlu dievaluasi:**
+## ide fitur lanjutan (belum masuk roadmap)
 
 - struct/record dan enum sebelum class/inheritance.
 - operator assignment seperti `+=` dan ternary.
 - concurrency/asynchronous I/O.
 - sandbox atau permission controls untuk filesystem, HTTP, dan process.
 
-fitur lanjutan selain rencana tipe wajib belum menjadi komitmen implementasi. sebelum dipilih, ukur kebutuhan pengguna dan pastikan desain tidak membuat interpreter serta standard library terlalu kompleks.
+ide-ide ini belum menjadi komitmen implementasi. masukkan ke roadmap hanya jika ada kebutuhan nyata dan desainnya tidak membuat interpreter serta standard library terlalu kompleks.
 
 ## hal yang sengaja belum diprioritaskan
 
@@ -306,7 +289,6 @@ fitur lanjutan selain rencana tipe wajib belum menjadi komitmen implementasi. se
 - package registry publik.
 - concurrency dan async syntax.
 - optimizer/JIT.
-- implementasi type system wajib sebelum fondasi collection, error handling, dan strategi migrasi siap.
 
 fitur-fitur tersebut punya biaya desain/runtime yang tinggi. module lokal, collection, scope, error handling, dan test/tooling memberi manfaat lebih langsung untuk bahasa scripting.
 
@@ -329,4 +311,4 @@ fitur-fitur tersebut punya biaya desain/runtime yang tinggi. module lokal, colle
 6. package resolver dan konfigurasi project (tahap 5; module lokal sudah tersedia).
 7. CLI/system library (tahap 6).
 8. REPL dan tooling (tahap 7).
-9. evaluasi fitur advanced dari kebutuhan nyata (tahap 8).
+9. evaluasi ide fitur advanced hanya jika muncul kebutuhan nyata; ide tersebut belum menjadi bagian roadmap aktif.

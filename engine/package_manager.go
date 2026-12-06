@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/BurntSushi/toml"
 	git "github.com/go-git/go-git/v5"
 	gitconfig "github.com/go-git/go-git/v5/config"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -31,8 +30,12 @@ import (
 )
 
 const (
-	moduleConfigFile    = "module.yaml"
-	moduleLockFile      = "module.lock.yaml"
+	moduleConfigFile    = "modules.yaml"
+	moduleLockFile      = "modules.lock.yaml"
+	legacyModuleConfig  = "module.yaml"
+	legacyModuleLock    = "module.lock.yaml"
+	packageManifestFile = "manifest.yaml"
+	legacyManifestFile  = "manifest.toml"
 	maxPackageFiles     = 100_000
 	maxPackageBytes     = 128 << 20
 	maxConfigBytes      = 1 << 20
@@ -182,6 +185,9 @@ func (s *projectResolverState) initialize() error {
 }
 
 func readProjectModuleConfig(path string) (projectModuleConfig, error) {
+	if err := rejectLegacyFile(path, legacyModuleConfig, moduleConfigFile); err != nil {
+		return projectModuleConfig{}, err
+	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return projectModuleConfig{Dependencies: map[string]GitDependency{}}, nil
@@ -226,6 +232,9 @@ func ensureSingleYAMLDocument(decoder *yaml.Decoder) error {
 }
 
 func readModuleLock(path string) (moduleLock, error) {
+	if err := rejectLegacyFile(path, legacyModuleLock, moduleLockFile); err != nil {
+		return moduleLock{}, err
+	}
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return moduleLock{Version: 1, Dependencies: map[string]lockedPackage{}}, nil
@@ -268,6 +277,16 @@ func readModuleLock(path string) (moduleLock, error) {
 		}
 	}
 	return lock, nil
+}
+
+func rejectLegacyFile(path, legacyName, currentName string) error {
+	legacyPath := filepath.Join(filepath.Dir(path), legacyName)
+	if _, err := os.Lstat(legacyPath); err == nil {
+		return fmt.Errorf("legacy file %q is unsupported; rename it to %q", legacyName, currentName)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("failed to inspect legacy file %q: %w", legacyName, err)
+	}
+	return nil
 }
 
 func validateGitDependency(dependency GitDependency) error {
@@ -367,7 +386,12 @@ func findPackageRoot(modulesDir, importerPath string) (string, error) {
 	}
 	current := filepath.Dir(importerPath)
 	for ensurePathWithin(absoluteModules, current) == nil {
-		if _, err := os.Stat(filepath.Join(current, "manifest.toml")); err == nil {
+		if _, err := os.Lstat(filepath.Join(current, legacyManifestFile)); err == nil {
+			return "", fmt.Errorf("legacy file %q is unsupported; rename it to %q", legacyManifestFile, packageManifestFile)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("failed to inspect legacy package manifest: %w", err)
+		}
+		if _, err := os.Stat(filepath.Join(current, packageManifestFile)); err == nil {
 			return current, nil
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return "", fmt.Errorf("failed to inspect package manifest: %w", err)
@@ -535,7 +559,7 @@ func (s *projectResolverState) writeLock() error {
 	if err != nil {
 		return fmt.Errorf("failed to encode %s: %w", moduleLockFile, err)
 	}
-	temp, err := os.CreateTemp(s.root, ".module.lock-*.tmp")
+	temp, err := os.CreateTemp(s.root, ".modules.lock-*.tmp")
 	if err != nil {
 		return fmt.Errorf("failed to create %s: %w", moduleLockFile, err)
 	}
@@ -831,16 +855,31 @@ func walkGitTreeForSubmodules(repo *git.Repository, tree *object.Tree) error {
 }
 
 func readPackageManifest(packageRoot, specifier string) (packageManifest, string, error) {
-	manifestPath := filepath.Join(packageRoot, "manifest.toml")
-	var manifest packageManifest
-	if _, err := toml.DecodeFile(manifestPath, &manifest); err != nil {
+	if err := rejectLegacyFile(filepath.Join(packageRoot, packageManifestFile), legacyManifestFile, packageManifestFile); err != nil {
+		return packageManifest{}, "", err
+	}
+	manifestPath := filepath.Join(packageRoot, packageManifestFile)
+	data, err := os.ReadFile(manifestPath)
+	if err != nil {
 		return packageManifest{}, "", fmt.Errorf("failed to read manifest for package %q: %w", specifier, err)
+	}
+	if len(data) > maxConfigBytes {
+		return packageManifest{}, "", fmt.Errorf("manifest for package %q exceeds the %d-byte limit", specifier, maxConfigBytes)
+	}
+	var manifest packageManifest
+	decoder := yaml.NewDecoder(bytes.NewReader(data))
+	decoder.KnownFields(true)
+	if err := decoder.Decode(&manifest); err != nil {
+		return packageManifest{}, "", fmt.Errorf("failed to read manifest for package %q: %w", specifier, err)
+	}
+	if err := ensureSingleYAMLDocument(decoder); err != nil {
+		return packageManifest{}, "", fmt.Errorf("invalid manifest for package %q: %w", specifier, err)
 	}
 	if manifest.Name == "" {
 		return packageManifest{}, "", fmt.Errorf("manifest for package %q must define a name", specifier)
 	}
 	if manifest.Name != specifier {
-		return packageManifest{}, "", fmt.Errorf("package name in manifest %q does not match dependency name %q", manifest.Name, specifier)
+		return packageManifest{}, "", fmt.Errorf("package name in manifest %q does not match import specifier or dependency name %q", manifest.Name, specifier)
 	}
 	if manifest.Entry == "" {
 		return packageManifest{}, "", fmt.Errorf("manifest for package %q must define an entry", specifier)
@@ -855,7 +894,7 @@ func readPackageManifest(packageRoot, specifier string) (packageManifest, string
 	if filepath.Ext(entryPath) != ".gts" {
 		return packageManifest{}, "", fmt.Errorf("entry for package %q must use the .gts extension", specifier)
 	}
-	entryPath, err := filepath.EvalSymlinks(entryPath)
+	entryPath, err = filepath.EvalSymlinks(entryPath)
 	if err != nil {
 		return packageManifest{}, "", fmt.Errorf("entry for package %q was not found: %w", specifier, err)
 	}

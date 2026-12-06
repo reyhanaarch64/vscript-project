@@ -7,8 +7,11 @@ const (
 	TokenIdent
 	TokenNumber
 	TokenString
+	TokenTemplateString
 	TokenPlus
+	TokenPlusEqual
 	TokenMinus
+	TokenMinusEqual
 	TokenStar
 	TokenSlash
 	TokenPercent

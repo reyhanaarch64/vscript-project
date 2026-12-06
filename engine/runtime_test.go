@@ -167,6 +167,83 @@ std.fs.writeFile(%q, std.json.encode(result));
 	}
 }
 
+func TestTemplateStringsAndCompoundAssignments(t *testing.T) {
+	output := filepath.Join(t.TempDir(), "features.json")
+	tick := "`"
+	source := fmt.Sprintf(`
+import std from "std:fs";
+import std from "std:json";
+let name = "rei";
+let count = 2;
+let data = { nested: { value: 8 } };
+let message = %shalo ${name}: ${count + data.nested.value}%s;
+let nested = %souter ${%sinner ${name}%s}%s;
+let objectText = %s${{ value: 7 }.value}%s;
+let quoted = %s${"}"}%s;
+let escaped = %sliteral \${name} and \\ slash%s;
+let number = 2;
+number += 3;
+number -= 1;
+let text = "ge";
+text += "ats";
+let mixed = 2;
+mixed += "x";
+let values = [4];
+let calls = 0;
+function nextIndex() {
+    calls += 1;
+    return 0;
+}
+values[nextIndex()] += 6;
+data.nested["value"] += 1;
+data.nested.value -= 3;
+let result = {
+    "message": message,
+    "nested": nested,
+    "objectText": objectText,
+    "quoted": quoted,
+    "escaped": escaped,
+    "number": number,
+    "text": text,
+    "mixed": mixed,
+    "array": values[0],
+    "calls": calls,
+    "property": data.nested.value
+};
+std.fs.writeFile(%q, std.json.encode(result));
+`, tick, tick, tick, tick, tick, tick, tick, tick, tick, tick, tick, tick, output)
+
+	if err := Run(source, "template.gts"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"array":10,"calls":1,"escaped":"literal ${name} and \\ slash","message":"halo rei: 10","mixed":"2x","nested":"outer inner rei","number":4,"objectText":"7","property":6,"quoted":"}","text":"geats"}`
+	if string(got) != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+}
+
+func TestTemplateStringRejectsMalformedInterpolation(t *testing.T) {
+	for _, source := range []string{
+		"let value = `${}`;",
+		"let value = `${1`;",
+		"let value = `unterminated;",
+	} {
+		if _, err := parseProgram(source, "malformed-template.gts"); err == nil {
+			t.Errorf("parseProgram(%q) should fail", source)
+		}
+	}
+}
+
+func TestCompoundAssignmentRejectsInvalidNumericOperands(t *testing.T) {
+	if err := Run(`let value = 2; value -= "not a number";`, "compound.gts"); err == nil {
+		t.Fatal("expected -= to reject a non-numeric operand")
+	}
+}
+
 func TestDocumentedScopeAndAssignmentSemantics(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "semantics.json")
 	source := fmt.Sprintf(`

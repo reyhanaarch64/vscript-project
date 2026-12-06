@@ -76,6 +76,30 @@ func TestReadProjectModuleConfigValidatesGitDependencies(t *testing.T) {
 	}
 }
 
+func TestLegacyModuleConfigurationFilesAreRejected(t *testing.T) {
+	root := t.TempDir()
+	legacyConfig := filepath.Join(root, "module.yaml")
+	if err := os.WriteFile(legacyConfig, []byte("dependencies: {}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readProjectModuleConfig(filepath.Join(root, moduleConfigFile)); err == nil ||
+		!strings.Contains(err.Error(), `rename it to "modules.yaml"`) {
+		t.Fatalf("legacy config should be rejected, got %v", err)
+	}
+
+	if err := os.Remove(legacyConfig); err != nil {
+		t.Fatal(err)
+	}
+	legacyLock := filepath.Join(root, "module.lock.yaml")
+	if err := os.WriteFile(legacyLock, []byte("version: 1\ndependencies: {}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readModuleLock(filepath.Join(root, moduleLockFile)); err == nil ||
+		!strings.Contains(err.Error(), `rename it to "modules.lock.yaml"`) {
+		t.Fatalf("legacy lock should be rejected, got %v", err)
+	}
+}
+
 func TestProjectModuleResolverFetchesLocksAndVerifiesGitPackage(t *testing.T) {
 	projectRoot := t.TempDir()
 	repositoryRoot := filepath.Join(t.TempDir(), "sample-repo")
@@ -103,6 +127,9 @@ func TestProjectModuleResolverFetchesLocksAndVerifiesGitPackage(t *testing.T) {
 	locked := resolver.state.currentLock["sample"]
 	if locked.Commit == "" || !fullSHA256Hash.MatchString(locked.SHA256) {
 		t.Fatalf("incomplete dependency lock entry: %#v", locked)
+	}
+	if _, err := os.Stat(filepath.Join(projectRoot, moduleLockFile)); err != nil {
+		t.Fatalf("dependency lockfile %q was not written: %v", moduleLockFile, err)
 	}
 
 	cachePath := filepath.Join(projectRoot, ".geats_modules", ".cache", "sample", locked.Commit)
@@ -294,9 +321,9 @@ func createGitLibrary(t *testing.T, repositoryRoot, name, subdir string) string 
 	if err := os.MkdirAll(packageRoot, 0700); err != nil {
 		t.Fatal(err)
 	}
-	manifest := fmt.Sprintf("name = %q\nversion = \"1.0.0\"\nentry = \"main.gts\"\n", name)
+	manifest := fmt.Sprintf("name: %s\nversion: 1.0.0\nentry: main.gts\n", name)
 	files := map[string]string{
-		"manifest.toml": manifest,
+		"manifest.yaml": manifest,
 		"main.gts":      `export function value() { return "loaded"; }`,
 	}
 	for relative, content := range files {

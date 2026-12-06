@@ -23,8 +23,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printUsage(stdout)
 		return 0
 	case "--version", "-v":
-		fmt.Fprintln(stdout, "geats 0.1.0")
+		fmt.Fprintln(stdout, "geats 0.3.0")
 		return 0
+	case "-e", "--eval":
+		return runEval(args[1:], stderr)
+	case "--check", "-c":
+		return runCheck(args[1:], stdout, stderr)
 	case "repl":
 		return runREPL(args[1:], os.Stdin, stdout, stderr)
 	case "fmt":
@@ -56,7 +60,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printTextError(stderr, fmt.Sprintf("error E0001: cannot read source file %q: %v", file, err))
 		return 1
 	}
-	if err := engine.RunWithArgs(string(source), file, programArgs); err != nil {
+	return runSource(string(source), file, programArgs, stderr)
+}
+
+func runEval(args []string, stderr io.Writer) int {
+	if len(args) == 0 {
+		printTextError(stderr, "error E0001: -e requires inline Geats code")
+		return 2
+	}
+	return runSource(args[0], "<eval>", args[1:], stderr)
+}
+
+func runSource(source, filename string, args []string, stderr io.Writer) int {
+	if err := engine.RunWithArgs(source, filename, args); err != nil {
 		var exitErr *engine.ExitError
 		if errors.As(err, &exitErr) {
 			if exitErr.CleanupError != nil {
@@ -106,6 +122,8 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  geats <file.gts> [args...]")
 	fmt.Fprintln(w, "  geats run <file.gts> [args...]")
+	fmt.Fprintln(w, "  geats -e <code> [args...]")
+	fmt.Fprintln(w, "  geats --check|-c [-r] [file.gts|pattern...]")
 	fmt.Fprintln(w, "  geats repl")
 	fmt.Fprintln(w, "  geats fmt [--check] <file-or-directory>...")
 	fmt.Fprintln(w, "  geats lint [file-or-directory]...")

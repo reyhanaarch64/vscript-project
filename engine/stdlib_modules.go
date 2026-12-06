@@ -13,6 +13,12 @@ func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource
 		exports = map[string]interface{}{"json": jsonModule()}
 	case "std:string":
 		exports = map[string]interface{}{"string": stringModule()}
+	case "std:uuid":
+		exports = map[string]interface{}{"uuid": uuidModule()}
+	case "std:regex":
+		exports = map[string]interface{}{"regex": regexModule()}
+	case "std:base64":
+		exports = map[string]interface{}{"base64": base64Module()}
 	case "std:env":
 		exports = map[string]interface{}{"env": environmentModule()}
 	case "std:time":
@@ -21,6 +27,8 @@ func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource
 		exports = map[string]interface{}{"os": osModule(runtime)}
 	case "std:sqlite":
 		exports = map[string]interface{}{"sqlite": sqliteModule(runtime)}
+	case "std:mail":
+		exports = map[string]interface{}{"mail": mailModule()}
 	case "std:http":
 		exports = map[string]interface{}{
 			"HttpReq":    httpReqBuiltin,

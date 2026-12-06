@@ -1,5 +1,18 @@
 # changelog
 
+## 0.3.0
+
+- menambahkan standard module `std:uuid`, `std:regex`, dan `std:base64`
+- menambahkan evaluasi kode inline melalui `geats -e`
+- menambahkan syntax check file/pola dengan `geats --check`/`-c` dan opsi recursive `-r`
+- memigrasikan konfigurasi package sepenuhnya ke YAML: `modules.yaml`, `modules.lock.yaml`, dan `manifest.yaml`; nama/format TOML lama ditolak
+
+## 0.2.0
+
+- menambahkan template string backtick dengan interpolasi expression `${...}`
+- menambahkan operator compound assignment `+=` dan `-=`
+- memperbarui formatter, linter, dan versi CLI ke 0.2.0
+
 ## 0.1.0
 
 - memperkenalkan geats sebagai bahasa scripting general-purpose
@@ -27,3 +40,4 @@
 - menambahkan dependency Git HTTPS/SSH melalui `module.yaml`, download transitif saat import, cache, serta lock commit dan SHA-256 di `module.lock.yaml`
 - menyelesaikan tahap 6: `exit(code)`, semantik filesystem/path, dan batas/config/header HTTP
 - menambahkan REPL, formatter, test runner, execution trace, dan linter CLI
+- menambahkan `std:mail` untuk mengirim email SMTP dengan TLS, body text/HTML, dan attachment

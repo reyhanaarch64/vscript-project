@@ -3,7 +3,6 @@ module geats
 go 1.23.0
 
 require (
-	github.com/BurntSushi/toml v1.4.0
 	github.com/go-git/go-git/v5 v5.13.2
 	golang.org/x/crypto v0.32.0
 	gopkg.in/yaml.v3 v3.0.1

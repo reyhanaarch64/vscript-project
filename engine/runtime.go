@@ -307,6 +307,12 @@ func parseProgram(source, filename string) (*Program, error) {
 	return newParser(tokens, filename).Parse()
 }
 
+// CheckSyntax parses Geats source without resolving imports or executing it.
+func CheckSyntax(source, filename string) error {
+	_, err := parseProgram(source, filename)
+	return err
+}
+
 // IsIncompleteInput reports whether source ends while the lexer or parser expects more input.
 func IsIncompleteInput(source string) bool {
 	tokens, err := newLexer(source, "<repl>").Lex()
@@ -497,7 +503,7 @@ func execStmt(stmt Stmt, env *Env) error {
 		env.Define(s.Name, v)
 		return nil
 	case AssignStmt:
-		return assignTarget(s.Target, s.Value, env)
+		return assignTarget(s.Target, s.Value, s.Operator, env)
 	case FunctionStmt:
 		env.Define(s.Name, &Function{
 			Name:     s.Name,
@@ -750,16 +756,33 @@ func execBlockCaptured(block *BlockStmt, env *Env) (err error, signal interface{
 	return err, nil
 }
 
-func assignTarget(target Expr, valueExpr Expr, env *Env) error {
+func assignTarget(target Expr, valueExpr Expr, operator TokenKind, env *Env) error {
+	if operator == TokenEOF {
+		operator = TokenEqual
+	}
 	target = unwrapLocatedExpr(target)
 	if err := validateMutationPath(target); err != nil {
 		return err
 	}
 	switch target := target.(type) {
 	case VariableExpr:
+		var current interface{}
+		if operator != TokenEqual {
+			var exists bool
+			current, exists = env.Get(target.Name)
+			if !exists {
+				return fmt.Errorf("cannot use compound assignment on undefined variable %q", target.Name)
+			}
+		}
 		value, err := eval(valueExpr, env)
 		if err != nil {
 			return err
+		}
+		if operator != TokenEqual {
+			value, err = compoundAssignmentValue(current, value, operator)
+			if err != nil {
+				return err
+			}
 		}
 		if !env.Set(target.Name, value) {
 			env.Define(target.Name, value)
@@ -774,9 +797,16 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 		if !ok || properties == nil {
 			return fmt.Errorf("properties can only be assigned on objects")
 		}
+		current := properties[target.Name]
 		value, err := eval(valueExpr, env)
 		if err != nil {
 			return err
+		}
+		if operator != TokenEqual {
+			value, err = compoundAssignmentValue(current, value, operator)
+			if err != nil {
+				return err
+			}
 		}
 		properties[target.Name] = value
 		return nil
@@ -798,9 +828,16 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 			if err != nil {
 				return err
 			}
+			current := (*object)[position]
 			value, err := eval(valueExpr, env)
 			if err != nil {
 				return err
+			}
+			if operator != TokenEqual {
+				value, err = compoundAssignmentValue(current, value, operator)
+				if err != nil {
+					return err
+				}
 			}
 			(*object)[position] = value
 			return nil
@@ -809,9 +846,16 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 			if err != nil {
 				return err
 			}
+			current := object[position]
 			value, err := eval(valueExpr, env)
 			if err != nil {
 				return err
+			}
+			if operator != TokenEqual {
+				value, err = compoundAssignmentValue(current, value, operator)
+				if err != nil {
+					return err
+				}
 			}
 			object[position] = value
 			return nil
@@ -819,17 +863,58 @@ func assignTarget(target Expr, valueExpr Expr, env *Env) error {
 			if object == nil {
 				return fmt.Errorf("cannot assign an index on a null object")
 			}
+			key := formatValue(index)
+			current := object[key]
 			value, err := eval(valueExpr, env)
 			if err != nil {
 				return err
 			}
-			object[formatValue(index)] = value
+			if operator != TokenEqual {
+				value, err = compoundAssignmentValue(current, value, operator)
+				if err != nil {
+					return err
+				}
+			}
+			object[key] = value
 			return nil
 		default:
 			return fmt.Errorf("indices can only be assigned on arrays or objects")
 		}
 	default:
 		return fmt.Errorf("assignment target must be a variable, property, or index")
+	}
+}
+
+func compoundAssignmentValue(current, right interface{}, operator TokenKind) (interface{}, error) {
+	switch operator {
+	case TokenPlusEqual:
+		if _, ok := current.(string); ok {
+			return formatValue(current) + formatValue(right), nil
+		}
+		if _, ok := right.(string); ok {
+			return formatValue(current) + formatValue(right), nil
+		}
+		leftNumber, err := numericValue(current)
+		if err != nil {
+			return nil, err
+		}
+		rightNumber, err := numericValue(right)
+		if err != nil {
+			return nil, err
+		}
+		return leftNumber + rightNumber, nil
+	case TokenMinusEqual:
+		leftNumber, err := numericValue(current)
+		if err != nil {
+			return nil, err
+		}
+		rightNumber, err := numericValue(right)
+		if err != nil {
+			return nil, err
+		}
+		return leftNumber - rightNumber, nil
+	default:
+		return nil, fmt.Errorf("unsupported assignment operator")
 	}
 }
 
@@ -914,6 +999,20 @@ func eval(expr Expr, env *Env) (interface{}, error) {
 		return value, addCallStack(addRuntimeLocation(err, e.Position), env)
 	case LiteralExpr:
 		return e.Value, nil
+	case TemplateExpr:
+		var output strings.Builder
+		for _, part := range e.Parts {
+			if part.Expression == nil {
+				output.WriteString(part.Text)
+				continue
+			}
+			value, err := eval(part.Expression, env)
+			if err != nil {
+				return nil, err
+			}
+			output.WriteString(formatValue(value))
+		}
+		return output.String(), nil
 	case VariableExpr:
 		if v, ok := env.Get(e.Name); ok {
 			return v, nil

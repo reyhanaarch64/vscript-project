@@ -11,11 +11,11 @@ import (
 func TestProjectModuleResolverLoadsPackageAndNestedImports(t *testing.T) {
 	root := t.TempDir()
 	resultPath := filepath.Join(root, "result.txt")
-	writePackageFile(t, root, "greeter", "manifest.toml", `
-name = "greeter"
-version = "1.2.0"
-description = "greeting helpers"
-entry = "src/main.gts"
+	writePackageFile(t, root, "greeter", "manifest.yaml", `
+name: greeter
+version: 1.2.0
+description: greeting helpers
+entry: src/main.gts
 `)
 	writePackageFile(t, root, "greeter", "src/main.gts", `
 import { suffix } from "./text/suffix";
@@ -51,9 +51,9 @@ std.fs.writeFile(%q, sayHello("geats") + " | " + package.greet("modules"));
 func TestRunWithArgsFindsPackagesFromWorkingDirectory(t *testing.T) {
 	root := t.TempDir()
 	resultPath := filepath.Join(root, "result.txt")
-	writePackageFile(t, root, "sample", "manifest.toml", `
-name = "sample"
-entry = "main.gts"
+	writePackageFile(t, root, "sample", "manifest.yaml", `
+name: sample
+entry: main.gts
 `)
 	writePackageFile(t, root, "sample", "main.gts", `export function value() { return "loaded"; }`)
 
@@ -99,27 +99,27 @@ func TestProjectModuleResolverValidatesPackageManifest(t *testing.T) {
 		},
 		{
 			name:        "missing package name",
-			manifest:    `entry = "main.gts"`,
+			manifest:    "entry: main.gts",
 			wantMessage: "must define a name",
 		},
 		{
 			name:        "name mismatch",
-			manifest:    `name = "different"` + "\nentry = \"main.gts\"",
+			manifest:    "name: different\nentry: main.gts",
 			wantMessage: "does not match import specifier",
 		},
 		{
 			name:        "missing entry",
-			manifest:    `name = "sample"`,
+			manifest:    "name: sample",
 			wantMessage: "must define an entry",
 		},
 		{
 			name:        "entry escapes package",
-			manifest:    `name = "sample"` + "\nentry = \"../outside.gts\"",
+			manifest:    "name: sample\nentry: ../outside.gts",
 			wantMessage: "must stay inside the package directory",
 		},
 		{
 			name:        "invalid entry extension",
-			manifest:    `name = "sample"` + "\nentry = \"main.txt\"",
+			manifest:    "name: sample\nentry: main.txt",
 			wantMessage: "must use the .gts extension",
 		},
 	}
@@ -131,7 +131,7 @@ func TestProjectModuleResolverValidatesPackageManifest(t *testing.T) {
 				t.Fatal(err)
 			}
 			if test.manifest != "" {
-				if err := os.WriteFile(filepath.Join(packageDir, "manifest.toml"), []byte(test.manifest), 0600); err != nil {
+				if err := os.WriteFile(filepath.Join(packageDir, "manifest.yaml"), []byte(test.manifest), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -140,6 +140,15 @@ func TestProjectModuleResolverValidatesPackageManifest(t *testing.T) {
 				t.Fatalf("got error %v, want substring %q", err, test.wantMessage)
 			}
 		})
+	}
+}
+
+func TestProjectModuleResolverRejectsLegacyManifest(t *testing.T) {
+	root := t.TempDir()
+	writePackageFile(t, root, "sample", "manifest.toml", `name = "sample"`)
+	_, err := (ProjectModuleResolver{RootDir: root}).Resolve("main.gts", "sample")
+	if err == nil || !strings.Contains(err.Error(), `rename it to "manifest.yaml"`) {
+		t.Fatalf("got error %v, want legacy manifest migration diagnostic", err)
 	}
 }
 

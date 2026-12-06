@@ -23,6 +23,10 @@ func newLexer(source, filename string) *Lexer {
 	return &Lexer{source: []rune(source), line: 1, col: 1, filename: filename}
 }
 
+func newLexerAt(source, filename string, line, column int) *Lexer {
+	return &Lexer{source: []rune(source), line: line, col: column, filename: filename}
+}
+
 func (l *Lexer) Lex() ([]Token, error) {
 	tokens := make([]Token, 0, 256)
 	for {
@@ -134,12 +138,25 @@ func (l *Lexer) next() (Token, error) {
 		return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", "unterminated string literal")
 	}
 
+	if r == '`' {
+		end, ok := templateLiteralEnd(l.source, l.pos)
+		if !ok {
+			return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", "unterminated template string or interpolation")
+		}
+		text := string(l.source[l.pos+1 : end])
+		for l.pos <= end {
+			l.advance()
+		}
+		return Token{Kind: TokenTemplateString, Text: text, Line: startLine, Col: startCol}, nil
+	}
+
 	pairs := map[rune]struct {
 		one TokenKind
 		two TokenKind
 		ch2 rune
 	}{
-		'+': {one: TokenPlus}, '-': {one: TokenMinus}, '*': {one: TokenStar}, '/': {one: TokenSlash}, '%': {one: TokenPercent},
+		'+': {one: TokenPlus, two: TokenPlusEqual, ch2: '='}, '-': {one: TokenMinus, two: TokenMinusEqual, ch2: '='},
+		'*': {one: TokenStar}, '/': {one: TokenSlash}, '%': {one: TokenPercent},
 		'=': {one: TokenEqual, two: TokenEqualEqual, ch2: '='},
 		'!': {one: TokenBang, two: TokenBangEqual, ch2: '='},
 		'&': {one: TokenAndAnd, two: TokenAndAnd, ch2: '&'},
@@ -170,6 +187,71 @@ func (l *Lexer) next() (Token, error) {
 	}
 
 	return Token{}, diagnosticAt(l.position(startLine, startCol), "lexical error", fmt.Sprintf("unexpected character %q", r))
+}
+
+func templateLiteralEnd(source []rune, opening int) (int, bool) {
+	for index := opening + 1; index < len(source); {
+		switch {
+		case source[index] == '\\':
+			index += 2
+		case source[index] == '`':
+			return index, true
+		case source[index] == '$' && index+1 < len(source) && source[index+1] == '{':
+			end, ok := templateInterpolationEnd(source, index+2)
+			if !ok {
+				return 0, false
+			}
+			index = end + 1
+		default:
+			index++
+		}
+	}
+	return 0, false
+}
+
+func templateInterpolationEnd(source []rune, start int) (int, bool) {
+	depth := 0
+	inString, escaped, inComment := false, false, false
+	for index := start; index < len(source); index++ {
+		current := source[index]
+		if inComment {
+			if current == '\n' {
+				inComment = false
+			}
+			continue
+		}
+		if inString {
+			if escaped {
+				escaped = false
+			} else if current == '\\' {
+				escaped = true
+			} else if current == '"' {
+				inString = false
+			}
+			continue
+		}
+		switch {
+		case current == '/' && index+1 < len(source) && source[index+1] == '/':
+			inComment = true
+			index++
+		case current == '"':
+			inString = true
+		case current == '`':
+			end, ok := templateLiteralEnd(source, index)
+			if !ok {
+				return 0, false
+			}
+			index = end
+		case current == '{':
+			depth++
+		case current == '}':
+			if depth == 0 {
+				return index, true
+			}
+			depth--
+		}
+	}
+	return 0, false
 }
 
 func (l *Lexer) position(line, column int) SourcePosition {

@@ -62,6 +62,35 @@ func TestFormatSupportsCollectionLoopsAndEscapedStrings(t *testing.T) {
 	}
 }
 
+func TestFormatPreservesTemplateStringsAndCompoundAssignments(t *testing.T) {
+	source := "let text=`hello ${name + 1} literal \\${name}`; value+=2; value-=1;"
+	formatted, err := Format(source, "template-format.gts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(formatted, "${name + 1}") ||
+		!strings.Contains(formatted, `\${name}`) ||
+		!strings.Contains(formatted, "value += 2") ||
+		!strings.Contains(formatted, "value -= 1") {
+		t.Fatalf("formatter lost template or compound assignment syntax:\n%s", formatted)
+	}
+	again, err := Format(formatted, "template-format.gts")
+	if err != nil || formatted != again {
+		t.Fatalf("formatted source is not stable: err=%v\n%s\n%s", err, formatted, again)
+	}
+}
+
+func TestFormatDistinguishesTemplateTextFromInterpolationComments(t *testing.T) {
+	source := "let text=`outer ${`inner // literal`}`;\nlet message=`${name // actual comment\n}`;"
+	formatted, err := Format(source, "template-comments.gts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(formatted, "// literal") != 1 || strings.Count(formatted, "// actual comment") != 1 {
+		t.Fatalf("formatter confused template text and interpolation comments:\n%s", formatted)
+	}
+}
+
 func TestLintFindsUnusedShadowedAndArityIssues(t *testing.T) {
 	source := `let unused = 1;
 function calculate(value, optional = 0) {
@@ -88,6 +117,26 @@ calculate(1, 2, 3);
 	}
 	if !found["L1001"] || !found["L1002"] || !found["L1003"] {
 		t.Fatalf("expected unused, shadowing, and arity diagnostics, got %#v", issues)
+	}
+}
+
+func TestLintCountsTemplateInterpolationReads(t *testing.T) {
+	issues, err := Lint("let name = \"geats\"; let message = `hello ${name}`; print(message);", "template-lint.gts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("interpolation variable should count as a read: %#v", issues)
+	}
+}
+
+func TestLintCountsCompoundAssignmentAsRead(t *testing.T) {
+	issues, err := Lint("let count = 1; count += 2;", "compound-lint.gts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(issues) != 0 {
+		t.Fatalf("compound assignment reads its target: %#v", issues)
 	}
 }
 

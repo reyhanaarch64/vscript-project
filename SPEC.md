@@ -1,11 +1,13 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.1.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.3.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
 - source geats menggunakan ekstensi `.gts`.
 - CLI menjalankan program dengan `geats file.gts` atau `geats run file.gts`.
+- `geats -e <code> [args...]` menjalankan kode inline; argument setelah code diteruskan ke `std.os.args()`.
+- `geats --check`/`-c` hanya parse syntax tanpa mengeksekusi source atau me-resolve import. input dapat berupa file/pola; tanpa path hanya file `.gts` di working directory langsung yang diperiksa. `-r` menyertakan subdirectory. error mempertahankan kode dan lokasi source, dan status proses non-zero jika ada file invalid.
 - argumen setelah file source diteruskan ke `std.os.args()`.
 - runtime menyediakan variable `__file` berisi filename source yang sedang dieksekusi.
 - `geats --help` dan `geats -h` menampilkan panduan CLI dalam bahasa inggris.
@@ -30,6 +32,7 @@ kode error yang digunakan CLI:
 - komentar satu baris dimulai dengan `//`.
 - identifier dimulai dengan huruf atau `_`, lalu dapat berisi huruf, digit, dan `_`.
 - string memakai tanda kutip ganda. escape yang dikenali: `\n`, `\r`, `\t`, `\\`, dan `\"`.
+- template string memakai backtick; `${expression}` mengevaluasi expression geats dan menggabungkan hasilnya ke string. `\${` menghasilkan teks literal `${`; backslash escapes `\n`, `\r`, `\t`, `\\`, dan `` \` `` juga didukung.
 - angka disimpan sebagai `float64`.
 - literal boolean adalah `true`/`false`; literal kosong adalah `null`.
 - array memakai `[]`; object memakai `{ key: value }` atau `{ "key": value }`.
@@ -49,7 +52,7 @@ function greet(person) {
 ## 3. statement dan kontrol alur
 
 - variable dideklarasikan dengan `let name = expression`.
-- assignment mendukung variable dan target collection: `name = value`, `items[index] = value`, dan `object.key = value`. assignment collection dapat bersarang, misalnya `data.user.tags[0] = "go"`.
+- assignment mendukung variable dan target collection: `name = value`, `items[index] = value`, dan `object.key = value`. `+=` dan `-=` menerima target yang sama; `+=` mengikuti perilaku `+` (penjumlahan angka atau konkatenasi jika salah satu operand string), sedangkan `-=` numerik. target property/index dan expression RHS masing-masing dievaluasi sekali. assignment collection dapat bersarang, misalnya `data.user.tags[0] = "go"`.
 - function bernama memakai parameter positional. parameter default ditulis `name = expression` dan hanya boleh muncul setelah semua parameter wajib.
 - default parameter dievaluasi saat function dipanggil tanpa argumen tersebut, berurutan dari kiri ke kanan di environment function; default dapat membaca parameter sebelumnya dan closure. argumen eksplisit `null` tidak mengaktifkan default.
 - function mendukung closure, recursion, function expression `function(params) { ... }`, dan `return expression`. `return;` atau `return` sebelum akhir block mengembalikan `null`.
@@ -96,8 +99,8 @@ operator binary pada precedence yang sama dievaluasi dari kiri ke kanan. `&&` da
 
 perilaku nilai:
 
-- `+` menjumlahkan angka; jika salah satu operand string, keduanya diformat dan digabung sebagai string.
-- operator aritmatika menerima angka; implementasi saat ini juga mengonversi `false` menjadi 0 dan `true` menjadi 1 untuk operasi yang meminta angka.
+- `+` menjumlahkan angka; jika salah satu operand string, keduanya diformat dan digabung sebagai string. `+=` memakai aturan yang sama.
+- operator aritmatika menerima angka; implementasi saat ini juga mengonversi `false` menjadi 0 dan `true` menjadi 1 untuk operasi yang meminta angka. `-=` menerima perilaku konversi numerik yang sama.
 - pembagian dan modulo dengan nol menghasilkan error.
 - perbandingan dua string bersifat lexicographic; perbandingan selain itu memerlukan operand numeric.
 - equality membandingkan nilai numeric, `null`, dan struktur array/object secara mendalam.
@@ -129,6 +132,12 @@ seluruh fungsi berikut memerlukan string sebagai input dan mengembalikan error `
 - `std.string.substring(text, start, end?)` menggunakan index Unicode code point, start inklusif, end eksklusif, end default panjang string. index negatif dihitung dari akhir; batas di-clamp ke panjang string; end sebelum start menghasilkan string kosong. index harus berupa integer finite.
 - operasi Unicode menghitung code point, bukan grapheme cluster; karakter gabungan atau emoji berurutan dapat dihitung sebagai beberapa unit.
 
+### `std:uuid`, `std:regex`, dan `std:base64`
+
+- `std.uuid.generate()` tidak menerima argument dan menghasilkan UUID v4 dalam format hexadecimal lowercase canonical. byte UUID berasal dari cryptographic randomness.
+- `std.regex.match(text, pattern)` menerima dua string dan menghasilkan boolean. `std.regex.replace(text, pattern, replacement)` menerima tiga string dan mengganti semua match; replacement mendukung capture expansion `$1`, `$2`, dan seterusnya. syntax pattern mengikuti Go RE2, yang tidak mendukung lookaround atau backreference pattern. pattern invalid menghasilkan error `E5001`.
+- `std.base64.encode(text)` dan `std.base64.decode(text)` menerima satu string, memakai Base64 standar RFC 4648 dengan padding, dan mengembalikan string. decode invalid menghasilkan error `E5001`.
+
 ## 5. modules dan import
 
 module lokal mengekspor deklarasi dengan `export let` atau `export function`. declaration yang tidak diekspor private.
@@ -149,16 +158,16 @@ import yang tersedia:
 
 `ProjectModuleResolver` menerima path relatif (`./`, `../`) atau absolut melalui `FileModuleResolver`, serta package specifier bare seperti `"greeting"`. ekstensi `.gts` untuk path module lokal boleh dihilangkan. path relatif dihitung dari file yang meng-import. module di-cache berdasarkan identitas file untuk satu eksekusi program; import berulang tidak menjalankan ulang module. cyclic import menghasilkan error. import dievaluasi pada posisi statement, bukan hoisted. import mengikat nilai export saat itu; binding scalar bukan live binding.
 
-package lokal dicari dari `<working-directory>/.geats_modules/<specifier>/manifest.toml`. manifest TOML memiliki field wajib:
+package lokal dicari dari `<working-directory>/.geats_modules/<specifier>/manifest.yaml`. manifest YAML memiliki field wajib:
 
-```toml
-name = "greeting"
-entry = "src/main.gts"
+```yaml
+name: greeting
+entry: src/main.gts
 ```
 
 `name` harus sama dengan nama package pada specifier; `entry` harus menunjuk file `.gts` di dalam direktori package. `version` dan `description` opsional dan belum digunakan untuk resolusi dependency. package entry dieksekusi seperti module lokal, sehingga named import, namespace import, export, nested relative import, cache, dan deteksi siklus berlaku sama. path entry yang keluar dari folder package ditolak.
 
-dependency Git project dideklarasikan di `module.yaml`:
+dependency Git project dideklarasikan di `modules.yaml`:
 
 ```yaml
 dependencies:
@@ -171,11 +180,11 @@ dependencies:
     subdir: "packages/utils"
 ```
 
-dependency HTTPS/SSH diunduh saat package di-import. repository atau `subdir` harus berisi `manifest.toml` dengan `name` yang sama dengan dependency dan entry `.gts`. dependency transitif dideklarasikan di `module.yaml` milik package. `module.lock.yaml` mengunci commit dan SHA-256 package tree; package yang bernama sama tetapi punya sumber, ref, atau subdir berbeda ditolak. cache Git berada di `.geats_modules/.cache/`. URL HTTPS tidak boleh menyertakan kredensial; akses SSH memakai agent dan host key dari `known_hosts`. submodule Git dan symlink dalam package tidak didukung. batas package adalah 100.000 file dan 128 MiB.
+dependency HTTPS/SSH diunduh saat package di-import. repository atau `subdir` harus berisi `manifest.yaml` dengan `name` yang sama dengan dependency dan entry `.gts`. dependency transitif dideklarasikan di `modules.yaml` milik package. `modules.lock.yaml` mengunci commit dan SHA-256 package tree; package yang bernama sama tetapi punya sumber, ref, atau subdir berbeda ditolak. cache Git berada di `.geats_modules/.cache/`. URL HTTPS tidak boleh menyertakan kredensial; akses SSH memakai agent dan host key dari `known_hosts`. submodule Git dan symlink dalam package tidak didukung. batas package adalah 100.000 file dan 128 MiB. nama file TOML dan nama file konfigurasi module lama ditolak; konfigurasi package hanya mendukung YAML.
 
 specifier `std:*` diproses oleh registry internal. beberapa standard module yang di-import dengan nama `std` digabung di namespace tersebut, misalnya `std.math` dan `std.fs`. nama export bentrok akan menghasilkan error.
 
-registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan eksplisit dalam `module.yaml`. package yang tidak dideklarasikan tetap bisa disediakan manual di `.geats_modules`. `ModuleResolver` dan `RunWithResolver` merupakan extension point bagi strategi resolver lain.
+registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan eksplisit dalam `modules.yaml`. package yang tidak dideklarasikan tetap bisa disediakan manual di `.geats_modules`. `ModuleResolver` dan `RunWithResolver` merupakan extension point bagi strategi resolver lain.
 
 ## 6. standard library
 
@@ -248,12 +257,24 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 
 `std:http` menggabungkan export `HttpReq` dan `HttpServer`.
 
+### SMTP: `std:mail`
+
+`std:mail` menyediakan `std.mail.send(config)` untuk mengirim email secara synchronous. `host`, `from`, `to`, `subject`, dan sedikitnya salah satu dari `text` atau `html` wajib diisi. `to` menerima satu alamat email atau array alamat email; jika `text` dan `html` keduanya tersedia, keduanya dikirim sebagai `multipart/alternative`.
+
+**status: eksperimental.** pengiriman telah diuji terhadap server SMTP lokal, tetapi belum berhasil diverifikasi ke provider SMTP eksternal. perilaku produksi belum terjamin dan fitur ini mungkin masih memiliki cacat.
+
+- SMTP selalu memakai TLS: port 587 (default) harus mendukung STARTTLS, sedangkan port 465 memakai TLS langsung. koneksi tanpa enkripsi tidak didukung.
+- autentikasi opsional; `username` dan `password` harus diberikan bersama. gunakan environment variable untuk menyimpan kredensial, bukan source code.
+- `timeoutMs` default 30000 dan menerima integer 1 sampai 300000.
+- `attachments` menerima array object `{ path, filename?, contentType? }`. path relatif mengacu ke working directory proses. batasnya 20 file, 10 MiB per file, dan 20 MiB total.
+- fungsi mengembalikan `null` saat berhasil dan error saat validasi atau pengiriman gagal.
+
 ## 7. batasan yang belum diimplementasikan
 
 - package registry, pencarian/solusi versi otomatis, dan namespace import package bawaan.
 - built-in konversi umum (`string`, `number`, `typeOf`); kebijakan konversinya belum ditetapkan.
 - string iteration langsung; iterasi collection hanya mendukung array dan object.
-- variadic parameter, string interpolation, dan method syntax untuk string/array/object.
+- variadic parameter dan method syntax untuk string/array/object.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.
 - API akses stdin selain `input()`.
 - pengaturan permission/sandbox untuk filesystem, proses, dan HTTP.
@@ -265,3 +286,5 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 - `geats lint` melaporkan deklarasi tak terpakai (`L1001`), shadowing/redeclaration (`L1002`), dan arity yang dapat diperiksa (`L1003`).
 - `geats test` menjalankan file `*_test.gts` atau `test_*.gts` secara terpisah; `assert(condition, message?)` hanya tersedia selama test.
 - `geats trace <file.gts>` menjalankan program dan menulis lokasi statement yang dieksekusi ke stderr.
+- `geats -e <code> [args...]` menjalankan kode inline dan meneruskan argument ke `std.os.args()`.
+- `geats --check`/`-c [file-or-pattern...]` hanya memvalidasi syntax, tidak menjalankan program atau me-resolve import. tanpa path, hanya `.gts` langsung di working directory; `-r` menyertakan subdirectory. error mengandung file, line, column, dan kode; status keluar non-zero bila ada file invalid.

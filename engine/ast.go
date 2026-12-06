@@ -20,8 +20,9 @@ type LetStmt struct {
 func (LetStmt) stmtNode() {}
 
 type AssignStmt struct {
-	Target Expr
-	Value  Expr
+	Target   Expr
+	Operator TokenKind
+	Value    Expr
 }
 
 func (AssignStmt) stmtNode() {}
@@ -155,6 +156,17 @@ type BinaryExpr struct {
 }
 
 func (BinaryExpr) exprNode() {}
+
+type TemplateExpr struct {
+	Parts []TemplatePart
+}
+
+func (TemplateExpr) exprNode() {}
+
+type TemplatePart struct {
+	Text       string
+	Expression Expr
+}
 
 type CallExpr struct {
 	Callee Expr

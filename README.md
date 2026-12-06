@@ -1,6 +1,6 @@
 # geats
 
-geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, string, filesystem, json, environment variable, proses, SQLite, dan HTTP.
+geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, string, regex, UUID, Base64, filesystem, json, environment variable, proses, SQLite, dan HTTP.
 
 ## build
 
@@ -47,6 +47,10 @@ contoh lainnya tersedia di direktori [`examples`](examples).
 ## tooling
 
 ```sh
+geats -e 'print("halo geats")'
+geats --check main.gts
+geats --check *
+geats -c -r
 geats repl
 geats fmt [--check] <file-or-directory>...
 geats lint [file-or-directory]...
@@ -61,6 +65,8 @@ geats trace <file.gts> [args...]
 `lint` memeriksa deklarasi tak terpakai, shadowing, dan jumlah argumen untuk function/builtin yang diketahui. warning menghasilkan exit status 1. `test` mencari `*_test.gts` atau `test_*.gts` di direktori yang diberikan (default `.`), menjalankan tiap file di process terpisah, dan melaporkan pass/fail. `assert(condition, message?)` hanya tersedia selama test berjalan.
 
 `trace` menjalankan script seperti biasa dan menulis lokasi setiap statement yang dieksekusi ke stderr.
+
+`-e` menjalankan kode inline; argumen setelah kode diteruskan ke `std.os.args()`. `--check`/`-c` hanya memvalidasi syntax dan tidak menjalankan program atau mengimpor module. Tanpa path, pemeriksaan mencakup file `.gts` di folder kerja saat ini; pola seperti `*` juga diterima. gunakan `-r` untuk memeriksa subfolder.
 
 ## string dan function
 
@@ -93,7 +99,16 @@ function greet(name, prefix = "halo ") {
 print(add(2), greet("geats"));
 ```
 
-`return;` mengembalikan `null`. variadic parameter dan string interpolation belum tersedia.
+`return;` mengembalikan `null`. template string memakai backtick dan `${expression}`; expression penuh geats didukung. `+=` menambahkan angka atau menggabungkan string, sedangkan `-=` mengurangi angka:
+
+```geats
+let name = "geats";
+let count = 1;
+count += 2;
+print(`halo ${name}, total ${count}`);
+```
+
+`+=` dan `-=` mendukung target variable, property, dan index yang sama seperti `=`. variadic parameter belum tersedia.
 
 ## array dan object
 
@@ -195,21 +210,21 @@ path import relatif terhadap file yang meng-import; ekstensi `.gts` boleh dihila
 
 ### package lokal
 
-package lokal bisa langsung digunakan tanpa package manager dengan menaruhnya di `.geats_modules/<nama-package>/`. setiap package punya `manifest.toml` yang menentukan `name` dan `entry`; `version` serta `description` boleh disertakan sebagai metadata.
+package lokal bisa langsung digunakan tanpa package manager dengan menaruhnya di `.geats_modules/<nama-package>/`. setiap package punya `manifest.yaml` yang menentukan `name` dan `entry`; `version` serta `description` boleh disertakan sebagai metadata.
 
 ```text
 .geats_modules/
 └── greeting/
-    ├── manifest.toml
+    ├── manifest.yaml
     └── src/
         └── main.gts
 ```
 
-```toml
-name = "greeting"
-version = "0.1.0"
-description = "fungsi sapaan"
-entry = "src/main.gts"
+```yaml
+name: greeting
+version: 0.1.0
+description: fungsi sapaan
+entry: src/main.gts
 ```
 
 import menggunakan nama package yang sama dengan nama folder/field `name`. package entry mengekspor API dengan `export let` atau `export function`, seperti module lokal:
@@ -221,7 +236,7 @@ print(greet("geats"));
 
 ### dependency Git
 
-dependency project ditulis di `module.yaml`; tidak ada command package manager terpisah. saat script meng-import dependency yang terdaftar, geats mengunduh dependency dan dependency transitifnya, lalu menyimpan commit serta hash konten di `module.lock.yaml`.
+dependency project ditulis di `modules.yaml`; tidak ada command package manager terpisah. saat script meng-import dependency yang terdaftar, geats mengunduh dependency dan dependency transitifnya, lalu menyimpan commit serta hash konten di `modules.lock.yaml`.
 
 ```yaml
 dependencies:
@@ -234,11 +249,11 @@ dependencies:
     subdir: "packages/utils"
 ```
 
-repo dependency harus punya `manifest.toml` pada root repo atau `subdir` yang ditentukan. `name` di manifest harus sama dengan nama dependency dan `entry` harus menunjuk file `.gts`. dependency transitif dapat mendeklarasikan `module.yaml` sendiri. import bare hanya bisa memakai dependency yang terdaftar; untuk package lokal yang tidak dideklarasikan, resolver tetap mencari `.geats_modules/<nama>/manifest.toml`.
+repo dependency harus punya `manifest.yaml` pada root repo atau `subdir` yang ditentukan. `name` di manifest harus sama dengan nama dependency dan `entry` harus menunjuk file `.gts`. dependency transitif dapat mendeklarasikan `modules.yaml` sendiri. import bare hanya bisa memakai dependency yang terdaftar; untuk package lokal yang tidak dideklarasikan, resolver tetap mencari `.geats_modules/<nama>/manifest.yaml`.
 
-`module.lock.yaml` mengunci commit dan SHA-256 package tree; simpan file ini bersama source project agar eksekusi berikutnya memakai versi yang sama. cache unduhan tersimpan di `.geats_modules/.cache/` dan diabaikan Git. ref branch/tag di `module.yaml` memilih versi awal; setelah terkunci, commit dalam lockfile yang dipakai. nama dependency yang sama dengan sumber/ref/subdir berbeda menghasilkan error.
+`modules.lock.yaml` mengunci commit dan SHA-256 package tree; simpan file ini bersama source project agar eksekusi berikutnya memakai versi yang sama. cache unduhan tersimpan di `.geats_modules/.cache/` dan diabaikan Git. ref branch/tag di `modules.yaml` memilih versi awal; setelah terkunci, commit dalam lockfile yang dipakai. nama dependency yang sama dengan sumber/ref/subdir berbeda menghasilkan error.
 
-sumber Git mendukung HTTPS dan SSH. HTTPS URL tidak boleh menyertakan kredensial; untuk repository privat gunakan SSH agent (`SSH_AUTH_SOCK`) dan host key yang sudah ada di `known_hosts`. submodule Git dan symlink di dalam package tidak didukung. package dibatasi 100.000 file dan 128 MiB. dependency harus berupa repository Git dengan manifest TOML; registry khusus dan pencarian versi otomatis belum tersedia.
+sumber Git mendukung HTTPS dan SSH. HTTPS URL tidak boleh menyertakan kredensial; untuk repository privat gunakan SSH agent (`SSH_AUTH_SOCK`) dan host key yang sudah ada di `known_hosts`. submodule Git dan symlink di dalam package tidak didukung. package dibatasi 100.000 file dan 128 MiB. dependency harus berupa repository Git dengan manifest YAML. file lama `module.yaml`, `module.lock.yaml`, dan `manifest.toml` ditolak; ubah namanya ke `modules.yaml`, `modules.lock.yaml`, dan `manifest.yaml`. registry khusus dan pencarian versi otomatis belum tersedia.
 
 ## standard library
 
@@ -253,7 +268,9 @@ print("hasil:", std.math.sqrt(81));
 let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
 ```
 
-module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON melalui `std.json.encode` dan `std.json.decode`, string melalui `std.string.*`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, dan database SQLite melalui `std.sqlite.*`.
+module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON melalui `std.json.encode` dan `std.json.decode`, string melalui `std.string.*`, regex melalui `std.regex.*`, UUID melalui `std.uuid.generate`, Base64 melalui `std.base64.*`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, database SQLite melalui `std.sqlite.*`, dan pengiriman email melalui `std.mail.send()`.
+
+`std.uuid.generate()` menghasilkan UUID v4 acak. `std.regex.match(text, pattern)` menghasilkan boolean; `std.regex.replace(text, pattern, replacement)` mengganti semua match menggunakan Go RE2. `std.base64.encode(text)` dan `decode(text)` memakai Base64 standar RFC 4648; input decode invalid menghasilkan error.
 
 `std.json.decode(text)` mengubah string JSON menjadi nilai Geats, termasuk array/object bersarang. input invalid menghasilkan error yang berisi offset byte jika tersedia:
 
@@ -303,6 +320,32 @@ std.os.arch;
 `exit(code)` menghentikan script dengan status integer `0` sampai `255`. `finally` tetap dijalankan dan resource runtime ditutup sebelum CLI mengembalikan status tersebut.
 
 semua path relatif di `std.fs` dan `std.path` dihitung dari working directory proses saat operasi dilakukan; `std.os.chdir()` mengubah basis path relatif berikutnya. `std.fs.exists`, `isFile`, dan `isDir` mengembalikan `false` jika path tidak ada, tetapi meneruskan error filesystem lain.
+
+### mengirim email
+
+**status: eksperimental.** SMTP TLS, autentikasi, dan format pesan baru diuji dengan server SMTP lokal; pengiriman berhasil ke provider email sungguhan belum terverifikasi. implementasi masih mungkin memiliki cacat dan belum disarankan untuk produksi.
+
+`std.mail.send(config)` mengirim email lewat SMTP dengan TLS wajib. port 587 (default) memakai STARTTLS; port 465 memakai TLS langsung. autentikasi SMTP opsional, tetapi `username` dan `password` harus dipasangkan. simpan kredensial di environment, bukan di source code.
+
+```geats
+import std from "std:mail";
+import std from "std:env";
+
+std.mail.send({
+    "host": std.env.get("GEATS_SMTP_HOST"),
+    "username": std.env.get("GEATS_SMTP_USERNAME"),
+    "password": std.env.get("GEATS_SMTP_PASSWORD"),
+    "from": "reports@example.com",
+    "to": ["team@example.com"],
+    "subject": "laporan harian",
+    "text": "laporan terlampir",
+    "attachments": [
+        { "path": "reports/daily.pdf", "filename": "daily.pdf" }
+    ]
+});
+```
+
+`host`, `from`, `to`, `subject`, dan salah satu dari `text` atau `html` wajib diisi. `to` menerima satu alamat atau array alamat; kalau `text` dan `html` keduanya diberikan, keduanya dikirim sebagai alternatif. attachment memakai object `{path, filename?, contentType?}`; path relatif dihitung dari working directory proses. batas attachment adalah 20 file, 10 MiB per file, dan 20 MiB total. `timeoutMs` opsional, default 30000, rentang 1–300000. pemanggilan synchronous mengembalikan `null` saat berhasil dan error jika validasi, koneksi, TLS, autentikasi, atau pengiriman gagal.
 
 ### server HTTP lokal
 

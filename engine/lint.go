@@ -103,7 +103,11 @@ func (l *sourceLinter) walkStatement(statement Stmt, scope *lintScope, exported 
 		}
 		l.declare(scope, statement.Name, "variable", position, arity, exported)
 	case AssignStmt:
-		l.walkAssignmentTarget(statement.Target, scope)
+		if statement.Operator == TokenPlusEqual || statement.Operator == TokenMinusEqual {
+			l.walkExpression(statement.Target, scope)
+		} else {
+			l.walkAssignmentTarget(statement.Target, scope)
+		}
 		l.walkExpression(statement.Value, scope)
 		if variable, ok := unwrapLocatedExpr(statement.Target).(VariableExpr); ok {
 			if symbol := scope.lookup(variable.Name); symbol != nil {
@@ -212,6 +216,10 @@ func (l *sourceLinter) walkExpression(expression Expr, scope *lintScope) {
 	case BinaryExpr:
 		l.walkExpression(expression.Left, scope)
 		l.walkExpression(expression.Right, scope)
+	case TemplateExpr:
+		for _, part := range expression.Parts {
+			l.walkExpression(part.Expression, scope)
+		}
 	case CallExpr:
 		l.walkExpression(expression.Callee, scope)
 		for _, argument := range expression.Args {

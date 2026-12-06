@@ -140,12 +140,80 @@ func TestDeveloperToolCommandsEndToEnd(t *testing.T) {
 	}
 }
 
+func TestInlineEvalAndSyntaxCheckCommands(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "geats")
+	command := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := command.CombinedOutput(); err != nil {
+		t.Fatalf("build CLI: %v\n%s", err, output)
+	}
+	runInDir := func(dir string, args ...string) (string, string, int) {
+		t.Helper()
+		command := exec.Command(binary, args...)
+		command.Dir = dir
+		var stdout, stderr bytes.Buffer
+		command.Stdout = &stdout
+		command.Stderr = &stderr
+		err := command.Run()
+		code := 0
+		if err != nil {
+			var exitErr *exec.ExitError
+			if !errors.As(err, &exitErr) {
+				t.Fatalf("run %v: %v", args, err)
+			}
+			code = exitErr.ExitCode()
+		}
+		return stdout.String(), stderr.String(), code
+	}
+	run := func(args ...string) (string, string, int) {
+		return runInDir("", args...)
+	}
+
+	stdout, stderr, code := run("-e", `import std from "std:os"; print(std.os.args()[0]);`, "argument")
+	if code != 0 || stderr != "" || stdout != "argument\n" {
+		t.Fatalf("inline eval = (%d, stdout=%q, stderr=%q)", code, stdout, stderr)
+	}
+	stdout, stderr, code = run("-e")
+	if code != 2 || !strings.Contains(stderr, "-e requires inline Geats code") {
+		t.Fatalf("empty inline eval = (%d, %q)", code, stderr)
+	}
+
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "good.gts"), []byte(`import std from "std:not-installed"; print("never execute");`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	nested := filepath.Join(root, "nested")
+	if err := os.Mkdir(nested, 0700); err != nil {
+		t.Fatal(err)
+	}
+	broken := filepath.Join(nested, "broken.gts")
+	if err := os.WriteFile(broken, []byte("let value = ;\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	stdout, stderr, code = run("--check", filepath.Join(root, "*"))
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "passed (1 file(s))") {
+		t.Fatalf("non-recursive syntax check = (%d, stdout=%q, stderr=%q)", code, stdout, stderr)
+	}
+	stdout, stderr, code = runInDir(root, "--check")
+	if code != 0 || stderr != "" || !strings.Contains(stdout, "passed (1 file(s))") {
+		t.Fatalf("default syntax check = (%d, stdout=%q, stderr=%q)", code, stdout, stderr)
+	}
+	stdout, stderr, code = run("-c", "-r", root)
+	if code != 1 || !strings.Contains(stderr, "E2001") || !strings.Contains(stderr, broken+":1:13") {
+		t.Fatalf("recursive syntax check = (%d, stdout=%q, stderr=%q)", code, stdout, stderr)
+	}
+	stdout, stderr, code = runInDir(root, "-c", "-r")
+	if code != 1 || !strings.Contains(stderr, "nested/broken.gts:1:13") {
+		t.Fatalf("recursive default syntax check = (%d, stdout=%q, stderr=%q)", code, stdout, stderr)
+	}
+}
+
 func TestHelpIsInEnglish(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("got exit code %d, want 0; stderr: %s", code, stderr.String())
 	}
-	for _, expected := range []string{"Usage:", "geats <file.gts>", "--help", "--version"} {
+	for _, expected := range []string{"Usage:", "geats <file.gts>", "-e <code>", "--check|-c", "--help", "--version"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Errorf("help output does not contain %q:\n%s", expected, stdout.String())
 		}

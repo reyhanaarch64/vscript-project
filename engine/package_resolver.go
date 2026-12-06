@@ -5,8 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/BurntSushi/toml"
 )
 
 type ProjectModuleResolver struct {
@@ -15,10 +13,10 @@ type ProjectModuleResolver struct {
 }
 
 type packageManifest struct {
-	Name        string `toml:"name"`
-	Version     string `toml:"version"`
-	Description string `toml:"description"`
-	Entry       string `toml:"entry"`
+	Name        string `yaml:"name"`
+	Version     string `yaml:"version"`
+	Description string `yaml:"description"`
+	Entry       string `yaml:"entry"`
 }
 
 func (r ProjectModuleResolver) Resolve(importerPath, specifier string) (ModuleSource, error) {
@@ -75,37 +73,9 @@ func (r ProjectModuleResolver) Resolve(importerPath, specifier string) (ModuleSo
 		return ModuleSource{}, fmt.Errorf("package path %q escapes .geats_modules", specifier)
 	}
 
-	manifestPath := filepath.Join(packageDir, "manifest.toml")
-	var manifest packageManifest
-	if _, err := toml.DecodeFile(manifestPath, &manifest); err != nil {
-		return ModuleSource{}, fmt.Errorf("failed to read manifest for package %q: %w", specifier, err)
-	}
-	if manifest.Name == "" {
-		return ModuleSource{}, fmt.Errorf("manifest for package %q must define a name", specifier)
-	}
-	if manifest.Name != specifier {
-		return ModuleSource{}, fmt.Errorf("package name in manifest %q does not match import specifier %q", manifest.Name, specifier)
-	}
-	if manifest.Entry == "" {
-		return ModuleSource{}, fmt.Errorf("manifest for package %q must define an entry", specifier)
-	}
-	if filepath.IsAbs(manifest.Entry) {
-		return ModuleSource{}, fmt.Errorf("entry for package %q must be relative to the package directory", specifier)
-	}
-
-	entryPath := filepath.Clean(filepath.Join(packageDir, filepath.FromSlash(manifest.Entry)))
-	if err := ensurePathWithin(packageDir, entryPath); err != nil {
-		return ModuleSource{}, fmt.Errorf("entry for package %q must stay inside the package directory", specifier)
-	}
-	if filepath.Ext(entryPath) != ".gts" {
-		return ModuleSource{}, fmt.Errorf("entry for package %q must use the .gts extension", specifier)
-	}
-	entryPath, err = filepath.EvalSymlinks(entryPath)
+	_, entryPath, err := readPackageManifest(packageDir, specifier)
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf("entry for package %q was not found: %w", specifier, err)
-	}
-	if err := ensurePathWithin(packageDir, entryPath); err != nil {
-		return ModuleSource{}, fmt.Errorf("entry for package %q must stay inside the package directory", specifier)
+		return ModuleSource{}, err
 	}
 	source, err := os.ReadFile(entryPath)
 	if err != nil {

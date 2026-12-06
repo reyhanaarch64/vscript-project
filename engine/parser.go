@@ -1,6 +1,9 @@
 package engine
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 type Parser struct {
 	tokens   []Token
@@ -89,13 +92,14 @@ func (p *Parser) statement() (stmt Stmt, err error) {
 	if err != nil {
 		return nil, err
 	}
-	if p.match(TokenEqual) {
+	if p.match(TokenEqual, TokenPlusEqual, TokenMinusEqual) {
+		operator := p.prev().Kind
 		value, err := p.expression()
 		if err != nil {
 			return nil, err
 		}
 		p.optional(TokenSemicolon)
-		return AssignStmt{Target: expr, Value: value}, nil
+		return AssignStmt{Target: expr, Operator: operator, Value: value}, nil
 	}
 	p.optional(TokenSemicolon)
 	return ExprStmt{Expr: expr}, nil
@@ -555,6 +559,14 @@ func (p *Parser) primary() (Expr, error) {
 	if p.match(TokenString) {
 		return LocatedExpr{Expression: LiteralExpr{Value: p.prev().Text}, Position: p.sourcePosition(p.prev())}, nil
 	}
+	if p.match(TokenTemplateString) {
+		token := p.prev()
+		expression, err := p.templateExpression(token)
+		if err != nil {
+			return nil, err
+		}
+		return LocatedExpr{Expression: expression, Position: p.sourcePosition(token)}, nil
+	}
 	if p.check(TokenIdent) {
 		t := p.advance()
 		position := p.sourcePosition(t)
@@ -642,6 +654,84 @@ func (p *Parser) primary() (Expr, error) {
 	}
 	return nil, p.errorf("expected an expression")
 }
+
+func (p *Parser) templateExpression(token Token) (Expr, error) {
+	runes := []rune(token.Text)
+	parts := make([]TemplatePart, 0)
+	var text strings.Builder
+	flushText := func() {
+		if text.Len() > 0 {
+			parts = append(parts, TemplatePart{Text: text.String()})
+			text.Reset()
+		}
+	}
+
+	for index := 0; index < len(runes); {
+		if runes[index] == '\\' && index+1 < len(runes) {
+			escaped := runes[index+1]
+			if escaped == '$' && index+2 < len(runes) && runes[index+2] == '{' {
+				text.WriteString("${")
+				index += 3
+				continue
+			}
+			switch escaped {
+			case 'n':
+				text.WriteByte('\n')
+			case 'r':
+				text.WriteByte('\r')
+			case 't':
+				text.WriteByte('\t')
+			default:
+				text.WriteRune(escaped)
+			}
+			index += 2
+			continue
+		}
+		if runes[index] == '$' && index+1 < len(runes) && runes[index+1] == '{' {
+			end, ok := templateInterpolationEnd(runes, index+2)
+			if !ok {
+				return nil, p.errorAt(token, "unterminated string interpolation")
+			}
+			flushText()
+			expressionStart := index + 2
+			position := templateSourcePosition(token, runes, expressionStart)
+			lexer := newLexerAt(string(runes[expressionStart:end]), p.filename, position.Line, position.Column)
+			tokens, err := lexer.Lex()
+			if err != nil {
+				return nil, err
+			}
+			parser := newParser(tokens, p.filename)
+			expression, err := parser.expression()
+			if err != nil {
+				return nil, err
+			}
+			if !parser.check(TokenEOF) {
+				return nil, parser.errorf("unexpected token in string interpolation")
+			}
+			parts = append(parts, TemplatePart{Expression: expression})
+			index = end + 1
+			continue
+		}
+		text.WriteRune(runes[index])
+		index++
+	}
+	flushText()
+	return TemplateExpr{Parts: parts}, nil
+}
+
+func templateSourcePosition(token Token, content []rune, offset int) SourcePosition {
+	line, column := token.Line, token.Col+1
+	for _, current := range content[:offset] {
+		if current == '\n' {
+			line++
+			column = 1
+		} else {
+			column++
+		}
+	}
+	return SourcePosition{Line: line, Column: column}
+}
+
 func (p *Parser) consumeObjectKey() (string, error) {
 	if p.match(TokenString) {
 		return p.prev().Text, nil

@@ -41,43 +41,79 @@ func extractLineComments(source string) []sourceComment {
 	runes := []rune(source)
 	var comments []sourceComment
 	line := 1
-	inString := false
-	escaped := false
-	for index := 0; index < len(runes); index++ {
+	extractCommentsInCode(runes, 0, len(runes), &line, &comments)
+	return comments
+}
+
+func extractCommentsInCode(runes []rune, start, end int, line *int, comments *[]sourceComment) {
+	for index := start; index < end; {
 		current := runes[index]
-		if inString {
-			if escaped {
-				escaped = false
-			} else if current == '\\' {
-				escaped = true
-			} else if current == '"' {
-				inString = false
-			}
-			if current == '\n' {
-				line++
-			}
+		switch {
+		case current == '"':
+			index = skipQuotedString(runes, index, end, line)
 			continue
-		}
-		if current == '"' {
-			inString = true
-			continue
-		}
-		if current == '/' && index+1 < len(runes) && runes[index+1] == '/' {
-			start, commentLine := index, line
-			for index < len(runes) && runes[index] != '\n' {
+		case current == '`':
+			templateEnd, ok := templateLiteralEnd(runes, index)
+			if ok && templateEnd < end {
+				extractCommentsInTemplate(runes, index, templateEnd, line, comments)
+				index = templateEnd + 1
+				continue
+			}
+		case current == '/' && index+1 < end && runes[index+1] == '/':
+			commentStart, commentLine := index, *line
+			for index < end && runes[index] != '\n' {
 				index++
 			}
-			comments = append(comments, sourceComment{line: commentLine, text: string(runes[start:index])})
-			if index < len(runes) {
-				line++
-			}
+			*comments = append(*comments, sourceComment{line: commentLine, text: string(runes[commentStart:index])})
 			continue
+		case current == '\n':
+			*line = *line + 1
 		}
-		if current == '\n' {
-			line++
+		index++
+	}
+}
+
+func extractCommentsInTemplate(runes []rune, opening, closing int, line *int, comments *[]sourceComment) {
+	for index := opening + 1; index < closing; {
+		switch {
+		case runes[index] == '\\':
+			if index+1 < closing && runes[index+1] == '\n' {
+				*line = *line + 1
+			}
+			index += 2
+		case runes[index] == '$' && index+1 < closing && runes[index+1] == '{':
+			expressionEnd, ok := templateInterpolationEnd(runes, index+2)
+			if ok && expressionEnd < closing {
+				extractCommentsInCode(runes, index+2, expressionEnd, line, comments)
+				index = expressionEnd + 1
+			} else {
+				index += 2
+			}
+		default:
+			if runes[index] == '\n' {
+				*line = *line + 1
+			}
+			index++
 		}
 	}
-	return comments
+}
+
+func skipQuotedString(runes []rune, start, end int, line *int) int {
+	escaped := false
+	for index := start + 1; index < end; index++ {
+		current := runes[index]
+		if current == '\n' {
+			*line = *line + 1
+		}
+		if escaped {
+			escaped = false
+		} else if current == '\\' {
+			escaped = true
+		} else if current == '"' {
+			return index + 1
+		}
+	}
+	return end
 }
 
 func (f *sourceFormatter) writeStatement(statement Stmt) {
@@ -116,7 +152,9 @@ func (f *sourceFormatter) writeStatement(statement Stmt) {
 		f.writeExpression(statement.Value, 0, false)
 	case AssignStmt:
 		f.writeExpression(statement.Target, 0, false)
-		f.output.WriteString(" = ")
+		f.output.WriteByte(' ')
+		f.output.WriteString(assignmentOperator(statement.Operator))
+		f.output.WriteByte(' ')
 		f.writeExpression(statement.Value, 0, false)
 	case FunctionStmt:
 		f.output.WriteString("function ")
@@ -273,6 +311,18 @@ func (f *sourceFormatter) writeExpression(expression Expr, parentPrecedence int,
 		default:
 			f.output.WriteString(fmt.Sprint(value))
 		}
+	case TemplateExpr:
+		f.output.WriteByte('`')
+		for _, part := range expression.Parts {
+			if part.Expression == nil {
+				f.writeTemplateText(part.Text)
+				continue
+			}
+			f.output.WriteString("${")
+			f.writeExpression(part.Expression, 0, false)
+			f.output.WriteByte('}')
+		}
+		f.output.WriteByte('`')
 	case VariableExpr:
 		f.output.WriteString(expression.Name)
 	case ArrayExpr:
@@ -339,6 +389,24 @@ func (f *sourceFormatter) writeExpression(expression Expr, parentPrecedence int,
 	}
 }
 
+func (f *sourceFormatter) writeTemplateText(text string) {
+	runes := []rune(text)
+	for index, current := range runes {
+		switch current {
+		case '\\', '`':
+			f.output.WriteByte('\\')
+			f.output.WriteRune(current)
+		case '$':
+			if index+1 < len(runes) && runes[index+1] == '{' {
+				f.output.WriteByte('\\')
+			}
+			f.output.WriteRune(current)
+		default:
+			f.output.WriteRune(current)
+		}
+	}
+}
+
 func expressionPrecedence(expression Expr) int {
 	switch expression := expression.(type) {
 	case LocatedExpr:
@@ -372,8 +440,12 @@ func tokenOperator(kind TokenKind) string {
 	switch kind {
 	case TokenPlus:
 		return "+"
+	case TokenPlusEqual:
+		return "+="
 	case TokenMinus:
 		return "-"
+	case TokenMinusEqual:
+		return "-="
 	case TokenStar:
 		return "*"
 	case TokenSlash:
@@ -400,6 +472,17 @@ func tokenOperator(kind TokenKind) string {
 		return "!"
 	default:
 		return ""
+	}
+}
+
+func assignmentOperator(kind TokenKind) string {
+	switch kind {
+	case TokenPlusEqual:
+		return "+="
+	case TokenMinusEqual:
+		return "-="
+	default:
+		return "="
 	}
 }
 

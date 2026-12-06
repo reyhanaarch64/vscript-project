@@ -288,6 +288,119 @@ func runTrace(args []string, stderr io.Writer) int {
 	return 0
 }
 
+func runCheck(args []string, stdout, stderr io.Writer) int {
+	recursive := false
+	var paths []string
+	for _, arg := range args {
+		switch arg {
+		case "-r":
+			recursive = true
+		default:
+			paths = append(paths, arg)
+		}
+	}
+	files, err := collectCheckFiles(paths, recursive)
+	if err != nil {
+		printTextError(stderr, "error E0001: "+err.Error())
+		return 2
+	}
+	if len(files) == 0 {
+		printTextError(stderr, "error E0001: no .gts files found to check")
+		return 2
+	}
+
+	status := 0
+	for _, file := range files {
+		source, err := os.ReadFile(file)
+		if err != nil {
+			printTextError(stderr, fmt.Sprintf("error E0001: cannot read %q: %v", file, err))
+			status = 1
+			continue
+		}
+		if err := engine.CheckSyntax(string(source), file); err != nil {
+			printError(stderr, err)
+			status = 1
+		}
+	}
+	if status == 0 {
+		fmt.Fprintf(stdout, "syntax check passed (%d file(s))\n", len(files))
+	}
+	return status
+}
+
+func collectCheckFiles(paths []string, recursive bool) ([]string, error) {
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	expanded := make([]string, 0, len(paths))
+	for _, path := range paths {
+		if strings.ContainsAny(path, "*?[") {
+			matches, err := filepath.Glob(path)
+			if err != nil {
+				return nil, fmt.Errorf("invalid file pattern %q: %w", path, err)
+			}
+			if len(matches) == 0 {
+				return nil, fmt.Errorf("pattern %q matched no paths", path)
+			}
+			expanded = append(expanded, matches...)
+			continue
+		}
+		expanded = append(expanded, path)
+	}
+
+	files := make(map[string]struct{})
+	for _, path := range expanded {
+		info, err := os.Stat(path)
+		if err != nil {
+			return nil, fmt.Errorf("cannot inspect %q: %w", path, err)
+		}
+		if !info.IsDir() {
+			if filepath.Ext(path) == ".gts" {
+				files[path] = struct{}{}
+			}
+			continue
+		}
+		if !recursive {
+			if filepath.Clean(path) == "." {
+				entries, err := os.ReadDir(path)
+				if err != nil {
+					return nil, fmt.Errorf("cannot scan %q: %w", path, err)
+				}
+				for _, entry := range entries {
+					if !entry.IsDir() && filepath.Ext(entry.Name()) == ".gts" {
+						files[filepath.Join(path, entry.Name())] = struct{}{}
+					}
+				}
+			}
+			continue
+		}
+		err = filepath.WalkDir(path, func(file string, entry os.DirEntry, walkErr error) error {
+			if walkErr != nil {
+				return walkErr
+			}
+			if entry.IsDir() && file != path {
+				if entry.Name() == ".git" {
+					return filepath.SkipDir
+				}
+			}
+			if !entry.IsDir() && filepath.Ext(file) == ".gts" {
+				files[file] = struct{}{}
+			}
+			return nil
+		})
+		if err != nil {
+			return nil, fmt.Errorf("cannot scan %q: %w", path, err)
+		}
+	}
+
+	result := make([]string, 0, len(files))
+	for file := range files {
+		result = append(result, file)
+	}
+	sort.Strings(result)
+	return result, nil
+}
+
 func collectSourceFiles(paths []string, testsOnly bool) ([]string, error) {
 	if len(paths) == 0 {
 		paths = []string{"."}
