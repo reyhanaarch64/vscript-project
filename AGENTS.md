@@ -64,5 +64,5 @@ buat test yang deterministik:
 
 - cek `git status` dan diff sebelum mengedit; repository atau worktree dapat berisi perubahan lain.
 - jangan gunakan operasi git destruktif untuk membersihkan perubahan yang bukan milik tugas.
-- jangan commit kecuali diminta atau menjadi bagian eksplisit dari instruksi kerja.
+- untuk setiap perubahan, penambahan fitur, atau modifikasi yang cukup besar, jalankan validasi yang relevan lalu buat commit dan push ke branch kerja aktif, kecuali pengguna meminta sebaliknya atau push terhalang.
 - setelah perubahan, laporkan file/fitur yang berubah, checks yang dijalankan, dan hal yang masih belum terselesaikan.
