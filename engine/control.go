@@ -13,3 +13,7 @@ type ThrowSignal struct {
 	Position SourcePosition
 	Stack    []CallFrame
 }
+
+type programExitSignal struct {
+	code int
+}

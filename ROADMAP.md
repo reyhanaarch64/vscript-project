@@ -16,7 +16,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | 3. string dan fungsi | selesai | string utilities Unicode, function expression/closure, default parameter, dan return kosong tersedia dan dites. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
 | 5. module dan package | selesai | module lokal, package lokal, deklarasi dependency Git di `module.yaml`, resolver dependency transitif, cache, dan `module.lock.yaml` tersedia. |
-| 6. standard library dan CLI | sebagian | sebagian besar API sistem serta `--help` tersedia; exit control, beberapa kebijakan, dan integrasi CLI berbasis subprocess masih tersisa. |
+| 6. standard library dan CLI | selesai | exit status, semantik filesystem/path, HTTP client limits/header values, serta tes subprocess CLI tersedia. |
 | 7. tooling | sebagian | diagnostik CLI ringkas berkode dan `--help` sudah diperbarui; REPL, formatter, test runner, debugger, dan linter belum tersedia. |
 | 8. tipe data wajib dan fitur lanjutan | perencanaan | kebutuhan tipe data wajib sudah dicatat, tetapi desain final dan implementasi belum ada. |
 
@@ -48,6 +48,9 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
 - `std.sqlite` menyediakan database SQLite, parameter binding, query row ke object, dan transaksi.
+- `exit(code)` mengembalikan status 0–255 setelah blok `finally` dan cleanup resource runtime selesai.
+- path relatif filesystem dihitung dari working directory proses; `std.fs.exists`/`isFile`/`isDir` hanya mengembalikan false untuk path yang tidak ada dan meneruskan error lain.
+- HTTP client punya timeout/batas response yang dapat dikonfigurasi dan mempertahankan seluruh nilai header.
 - package lokal di `.geats_modules/<nama>/` dapat di-import lewat nama package; `manifest.toml` menentukan entry `.gts`.
 - module lokal/package mendukung named import/export, cache per eksekusi, deteksi siklus, dan custom `ModuleResolver`.
 - CLI dapat menjalankan file `.gts` dan menampilkan versi.
@@ -240,15 +243,15 @@ person.name = "hana";
 
 - [x] argumen program tersedia melalui `std.os.args()` dan filename source melalui `__file`.
 - [x] `geats --help` dan `geats -h` menampilkan panduan bahasa inggris; diagnostic CLI memakai kode error dan warna merah di terminal interaktif.
-- pertimbangkan `exit(code)` dan process status hanya dengan aturan cleanup yang aman dan tes CLI.
-- tinjau filesystem built-in agar error permission dibedakan dari file tidak ada; saat ini `exists`, `isFile`, dan `isDir` bisa menghasilkan `false` untuk beragam error `stat`.
-- tetapkan kebijakan path relatif: relative terhadap working directory atau directory file `.gts`; rekomendasi awal adalah working directory dan dokumentasikan.
-- pertimbangkan konfigurasi HTTP client, pembatasan ukuran response, dan pembacaan header multi-value.
+- [x] implementasikan `exit(code)` dengan validasi status, eksekusi `finally`, cleanup resource, dan propagation status CLI.
+- [x] kembalikan error filesystem selain `os.ErrNotExist` dari `exists`, `isFile`, dan `isDir`.
+- [x] tetapkan dan dokumentasikan path relatif terhadap working directory proses saat operasi dilakukan.
+- [x] tambahkan timeout dan batas ukuran response HTTP yang dapat dikonfigurasi serta akses ke seluruh nilai header.
 
 **kriteria selesai:**
 
-- [~] CLI dites dengan temporary source files untuk help, exit status, lokasi syntax/runtime/library/import, dan output plain; test subprocess CLI end-to-end masih perlu ditambahkan.
-- perilaku exit code, stdout/stderr, argumen, stdin, dan file path tercakup.
+- [x] CLI dites dengan temporary source files dan subprocess end-to-end untuk help, exit status, diagnostik, stdout/stderr, argumen, stdin, dan file path.
+- [x] perilaku exit code, stdout/stderr, argumen, stdin, dan file path tercakup.
 
 ### tahap 7: tooling pengembangan
 

@@ -282,6 +282,9 @@ std.os.arch;
 ```
 
 `std.os.chdir(path)` mengubah working directory proses geats.
+`exit(code)` menghentikan script dengan status integer `0` sampai `255`. `finally` tetap dijalankan dan resource runtime ditutup sebelum CLI mengembalikan status tersebut.
+
+semua path relatif di `std.fs` dan `std.path` dihitung dari working directory proses saat operasi dilakukan; `std.os.chdir()` mengubah basis path relatif berikutnya. `std.fs.exists`, `isFile`, dan `isDir` mengembalikan `false` jika path tidak ada, tetapi meneruskan error filesystem lain.
 
 ### server HTTP lokal
 
@@ -303,3 +306,5 @@ print("server jalan di http://" + server.address);
 ```
 
 server menyediakan `address`, `port`, dan `close()`. kalau script selesai saat server masih aktif, proses tetap berjalan sampai `SIGINT`/`SIGTERM`, lalu server ditutup dengan graceful shutdown. ukuran request body dibatasi 1 MiB.
+
+HTTP client `std.HttpReq(method, url, body?, headers?, options?)` punya timeout default 60 detik dan batas response 16 MiB. options dapat mengatur `timeoutMs` (1–300000) dan `maxResponseBytes` (1–67108864). hasil `headers` tetap memberi nilai pertama untuk kompatibilitas; `headerValues` menyimpan semua nilai header sebagai array.

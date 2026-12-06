@@ -113,14 +113,24 @@ func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, ar
 	var runtime *moduleRuntime
 	defer func() {
 		if r := recover(); r != nil {
-			err = recoveredRuntimeError(r, filename)
+			if signal, ok := r.(programExitSignal); ok {
+				err = &ExitError{Code: signal.code}
+			} else {
+				err = recoveredRuntimeError(r, filename)
+			}
 		}
 		if runtime == nil {
 			return
 		}
 		cleanupErr := errors.Join(runtime.closeServers(), runtime.closeSQLiteDatabases())
 		if cleanupErr != nil {
-			err = errors.Join(err, libraryCallError(cleanupErr))
+			cleanupErr = libraryCallError(cleanupErr)
+			var exitErr *ExitError
+			if errors.As(err, &exitErr) {
+				exitErr.CleanupError = cleanupErr
+			} else {
+				err = errors.Join(err, cleanupErr)
+			}
 		}
 	}()
 	if resolver == nil {
@@ -178,6 +188,7 @@ func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
 	env.Define("__file", filename)
 	env.Define("print", printStream{})
 	env.Define("input", inputBuiltin(runtime))
+	env.Define("exit", exitBuiltin)
 	for name, builtin := range collectionBuiltins() {
 		env.Define(name, builtin)
 	}
@@ -539,6 +550,8 @@ func execLocatedStmt(stmt LocatedStmt, env *Env) (err error) {
 				if signal.Position.Line == 0 {
 					signal.Position = stmt.Position
 				}
+				panic(signal)
+			case programExitSignal:
 				panic(signal)
 			default:
 				err = addCallStack(
@@ -1040,6 +1053,8 @@ func callFunction(fn *Function, args []interface{}, caller *Env, callSite Source
 				err = addCallStack(diagnosticAt(x.Position, "runtime error", "continue cannot escape a function"), child)
 			case ThrowSignal:
 				x.Stack = append([]CallFrame{frame}, x.Stack...)
+				panic(x)
+			case programExitSignal:
 				panic(x)
 			default:
 				panic(r)

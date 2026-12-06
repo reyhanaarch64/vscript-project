@@ -63,6 +63,45 @@ std.fs.remove(moved);
 	}
 }
 
+func TestFilesystemStatBuiltinsReturnErrorsExceptForMissingPaths(t *testing.T) {
+	module := filesystemModule()
+	for _, name := range []string{"exists", "isFile", "isDir"} {
+		fn := module[name].(func([]interface{}) (interface{}, error))
+		if got, err := fn([]interface{}{filepath.Join(t.TempDir(), "missing")}); err != nil || got != false {
+			t.Errorf("%s on a missing path = (%v, %v), want (false, nil)", name, got, err)
+		}
+		if _, err := fn([]interface{}{"bad\x00path"}); err == nil {
+			t.Errorf("%s should surface a stat error", name)
+		}
+	}
+}
+
+func TestFilesystemRelativePathsUseCurrentWorkingDirectory(t *testing.T) {
+	root := t.TempDir()
+	original, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chdir(original); err != nil {
+			t.Errorf("restore working directory: %v", err)
+		}
+	}()
+
+	if err := Run(`
+import std from "std:fs";
+std.fs.writeFile("relative.txt", "cwd");
+`, "relative-path.gts"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(root, "relative.txt")); err != nil || string(got) != "cwd" {
+		t.Fatalf("relative filesystem path read %q, err=%v", got, err)
+	}
+}
+
 func TestMathEnvironmentAndJSONBuiltins(t *testing.T) {
 	t.Setenv("GEATS_TEST_VALUE", "from-env")
 	mathLib := mathModule()
@@ -167,6 +206,56 @@ func TestHTTPBuiltin(t *testing.T) {
 	headers := result["headers"].(map[string]interface{})
 	if headers["x-reply"] != "ok" {
 		t.Fatalf("response headers missing: %#v", headers)
+	}
+}
+
+func TestHTTPBuiltinPreservesRepeatedHeadersAndHonorsResponseLimit(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Add("X-Multi", "first")
+		w.Header().Add("X-Multi", "second")
+		_, _ = w.Write([]byte("123456"))
+	}))
+	defer server.Close()
+
+	response, err := httpReqBuiltin([]interface{}{
+		"GET",
+		server.URL,
+		nil,
+		map[string]interface{}{},
+		map[string]interface{}{"maxResponseBytes": 6.0, "timeoutMs": 1000.0},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := response.(map[string]interface{})
+	values := result["headerValues"].(map[string]interface{})["x-multi"].(*geatsArray)
+	if len(*values) != 2 || (*values)[0] != "first" || (*values)[1] != "second" {
+		t.Fatalf("repeated response headers were not preserved: %#v", *values)
+	}
+	if result["headers"].(map[string]interface{})["x-multi"] != "first" {
+		t.Fatal("legacy headers field should continue returning the first value")
+	}
+
+	_, err = httpReqBuiltin([]interface{}{
+		"GET", server.URL, nil, map[string]interface{}{},
+		map[string]interface{}{"maxResponseBytes": 5.0},
+	})
+	if err == nil || !strings.Contains(err.Error(), "exceeds the 5-byte limit") {
+		t.Fatalf("expected configured response limit error, got %v", err)
+	}
+}
+
+func TestHTTPBuiltinValidatesOptions(t *testing.T) {
+	for _, options := range []interface{}{
+		"invalid",
+		map[string]interface{}{"unknown": 1.0},
+		map[string]interface{}{"timeoutMs": 0.0},
+		map[string]interface{}{"timeoutMs": 1.5},
+		map[string]interface{}{"maxResponseBytes": float64(maxHTTPResponseLimit + 1)},
+	} {
+		if _, _, err := httpClientOptions([]interface{}{"GET", "http://example.test", nil, map[string]interface{}{}, options}); err == nil {
+			t.Errorf("expected invalid HTTP options %#v to fail", options)
+		}
 	}
 }
 

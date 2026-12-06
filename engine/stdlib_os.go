@@ -9,6 +9,24 @@ import (
 	"runtime"
 )
 
+func exitBuiltin(args []interface{}) (interface{}, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("exit(code) requires 1 argument")
+	}
+	if !isNumeric(args[0]) {
+		return nil, fmt.Errorf("exit(code) must be an integer between 0 and 255")
+	}
+	value, err := numericValue(args[0])
+	if err != nil {
+		return nil, fmt.Errorf("exit(code) must be an integer between 0 and 255")
+	}
+	code, ok := exactIntFromFloat(value)
+	if !ok || code < 0 || code > 255 {
+		return nil, fmt.Errorf("exit(code) must be an integer between 0 and 255")
+	}
+	panic(programExitSignal{code: code})
+}
+
 func osModule(runtimeState *moduleRuntime) map[string]interface{} {
 	return map[string]interface{}{
 		"run": osRunBuiltin,

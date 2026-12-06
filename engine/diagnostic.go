@@ -33,6 +33,22 @@ type DiagnosticError struct {
 	Stack    []CallFrame
 }
 
+type ExitError struct {
+	Code         int
+	CleanupError error
+}
+
+func (e *ExitError) Error() string {
+	if e.CleanupError != nil {
+		return fmt.Sprintf("script requested exit with status %d; cleanup failed: %v", e.Code, e.CleanupError)
+	}
+	return fmt.Sprintf("script requested exit with status %d", e.Code)
+}
+
+func (e *ExitError) Unwrap() error {
+	return e.CleanupError
+}
+
 type CallFrame struct {
 	Function    string
 	CallSite    SourcePosition

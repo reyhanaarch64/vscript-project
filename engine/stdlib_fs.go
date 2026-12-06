@@ -1,10 +1,22 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 )
+
+func statPath(path string) (os.FileInfo, bool, error) {
+	info, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	return info, true, nil
+}
 
 func filesystemModule() map[string]interface{} {
 	return map[string]interface{}{
@@ -35,28 +47,22 @@ func filesystemModule() map[string]interface{} {
 			if len(a) < 1 {
 				return false, fmt.Errorf("std.fs.exists(path) requires a path")
 			}
-			_, err := os.Stat(formatValue(a[0]))
-			return err == nil, nil
+			_, exists, err := statPath(formatValue(a[0]))
+			return exists, err
 		},
 		"isFile": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
 				return false, fmt.Errorf("std.fs.isFile(path) requires a path")
 			}
-			info, err := os.Stat(formatValue(a[0]))
-			if err != nil {
-				return false, nil
-			}
-			return !info.IsDir(), nil
+			info, exists, err := statPath(formatValue(a[0]))
+			return exists && !info.IsDir(), err
 		},
 		"isDir": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {
 				return false, fmt.Errorf("std.fs.isDir(path) requires a path")
 			}
-			info, err := os.Stat(formatValue(a[0]))
-			if err != nil {
-				return false, nil
-			}
-			return info.IsDir(), nil
+			info, exists, err := statPath(formatValue(a[0]))
+			return exists && info.IsDir(), err
 		},
 		"fileSize": func(a []interface{}) (interface{}, error) {
 			if len(a) < 1 {

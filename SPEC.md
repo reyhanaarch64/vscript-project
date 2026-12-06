@@ -186,6 +186,7 @@ registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan
 - `input(prompt?)` membaca satu baris dari stdin. argumen prompt opsional diformat dan ditulis ke stdout tanpa newline sebelum pembacaan.
 - newline di akhir baris dihapus, tetapi whitespace lain dipertahankan. baris terakhir dikembalikan meskipun EOF terjadi sebelum newline; pemanggilan berikutnya pada EOF mengembalikan `null`.
 - error selain EOF saat membaca stdin dikembalikan sebagai runtime error.
+- `exit(code)` menghentikan eksekusi dengan status integer 0–255. `catch` tidak menangkap sinyal exit, tetapi `finally` tetap dijalankan; setelah itu runtime menutup server dan database sebelum CLI mengembalikan status. jika cleanup gagal, CLI melaporkan error dan keluar dengan status 1.
 - `print(...)` dan `print.out(...)` menulis ke stdout dengan newline.
 - `print.err(...)` menulis ke stderr.
 - argumen output diformat lalu digabung dengan spasi.
@@ -202,7 +203,8 @@ registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan
 - `mkdir` membuat directory beserta parent.
 - `remove` menghapus path menggunakan perilaku recursive `RemoveAll`.
 - `listDir(path?)` default ke `"."` dan menghasilkan array object `{ name, dir }`.
-- `exists`, `isFile`, dan `isDir` menghasilkan `false` untuk beragam error `stat`, bukan hanya file tidak ada.
+- path relatif dihitung dari working directory proses saat operasi dilakukan; perubahan oleh `std.os.chdir()` berlaku untuk operasi selanjutnya.
+- `exists`, `isFile`, dan `isDir` menghasilkan `false` hanya jika path tidak ada; error `stat` lainnya diteruskan ke script.
 
 ### `std:path`, `std:json`, `std:env`, `std:time`
 
@@ -236,11 +238,13 @@ SQLite memakai driver pure-Go agar binary tetap bisa dibangun dengan `CGO_ENABLE
 
 ### HTTP: `std:HttpReq`, `std:httpServer`, `std:http`
 
-`std:HttpReq` menyediakan `std.HttpReq(method, url, body?, headers?)`. body array/object dikirim sebagai JSON; body lain diformat sebagai teks. hasilnya object dengan `status`, `body`, `ok`, dan `headers`. timeout client adalah 60 detik.
+`std:HttpReq` menyediakan `std.HttpReq(method, url, body?, headers?, options?)`. body array/object dikirim sebagai JSON; body lain diformat sebagai teks. hasilnya object dengan `status`, `body`, `ok`, `headers`, dan `headerValues`. `headers` mempertahankan kompatibilitas dengan mengembalikan nilai pertama; `headerValues` menyimpan semua nilai untuk setiap nama header sebagai array.
+
+timeout default adalah 60 detik dan batas response default 16 MiB. options object menerima `timeoutMs` dari 1 sampai 300000 dan `maxResponseBytes` dari 1 sampai 67108864. response yang melebihi batas menghasilkan error, bukan dipotong diam-diam.
 
 `std:httpServer` menyediakan `std.HttpServer(port, handler, host?)`. host default adalah `127.0.0.1`; port 0 meminta port ephemeral. handle server memiliki `address`, `port`, dan `close()`. server menangani request sampai ditutup atau proses menerima `SIGINT`/`SIGTERM`.
 
-handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `headers`, `body`, dan `remoteAddr`. ukuran request body maksimum 1 MiB. handler dapat mengembalikan string, object response dengan `status`/`headers`/`body`, atau `null`.
+handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `headers`, `headerValues`, `body`, dan `remoteAddr`. `headers` berisi nilai pertama, sedangkan `headerValues` mempertahankan seluruh nilai header. ukuran request body maksimum 1 MiB. handler dapat mengembalikan string, object response dengan `status`/`headers`/`body`, atau `null`.
 
 `std:http` menggabungkan export `HttpReq` dan `HttpServer`.
 
@@ -251,5 +255,5 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 - string iteration langsung; iterasi collection hanya mendukung array dan object.
 - variadic parameter, string interpolation, dan method syntax untuk string/array/object.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.
-- API akses stdin selain `input()`, CLI `exit(code)`, REPL, formatter, linter, debugger, dan test runner geats.
+- API akses stdin selain `input()`, REPL, formatter, linter, debugger, dan test runner geats.
 - pengaturan permission/sandbox untuk filesystem, proses, dan HTTP.

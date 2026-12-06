@@ -19,7 +19,13 @@ import (
 	"time"
 )
 
-const maxHTTPServerRequestBody = 1 << 20
+const (
+	maxHTTPServerRequestBody = 1 << 20
+	defaultHTTPResponseLimit = 16 << 20
+	maxHTTPResponseLimit     = 64 << 20
+	defaultHTTPClientTimeout = 60 * time.Second
+	maxHTTPClientTimeout     = 5 * time.Minute
+)
 
 type httpServerValue struct {
 	server    *http.Server
@@ -32,11 +38,15 @@ type httpServerValue struct {
 }
 
 func httpReqBuiltin(a []interface{}) (interface{}, error) {
-	if len(a) < 2 {
-		return nil, fmt.Errorf("std.HttpReq(method, url, body?, headers?) requires at least 2 arguments")
+	if len(a) < 2 || len(a) > 5 {
+		return nil, fmt.Errorf("std.HttpReq(method, url, body?, headers?, options?) requires 2 to 5 arguments")
 	}
 	method := strings.ToUpper(formatValue(a[0]))
 	url := formatValue(a[1])
+	timeout, responseLimit, err := httpClientOptions(a)
+	if err != nil {
+		return nil, err
+	}
 	var bodyBytes []byte
 	contentType := ""
 	if len(a) > 2 && a[2] != nil {
@@ -71,14 +81,17 @@ func httpReqBuiltin(a []interface{}) (interface{}, error) {
 	if bodyBytes != nil && req.Header.Get("Content-Type") == "" && method != http.MethodGet && method != http.MethodHead {
 		req.Header.Set("Content-Type", "application/octet-stream")
 	}
-	res, err := (&http.Client{Timeout: 60 * time.Second}).Do(req)
+	res, err := (&http.Client{Timeout: timeout}).Do(req)
 	if err != nil {
 		return nil, err
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(res.Body)
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(responseLimit)+1))
 	if err != nil {
 		return nil, err
+	}
+	if len(body) > responseLimit {
+		return nil, fmt.Errorf("HTTP response body exceeds the %d-byte limit", responseLimit)
 	}
 	headers := make(map[string]interface{}, len(res.Header))
 	for key, values := range res.Header {
@@ -87,11 +100,59 @@ func httpReqBuiltin(a []interface{}) (interface{}, error) {
 		}
 	}
 	return map[string]interface{}{
-		"status":  float64(res.StatusCode),
-		"body":    string(body),
-		"ok":      res.StatusCode >= 200 && res.StatusCode < 300,
-		"headers": headers,
+		"status":       float64(res.StatusCode),
+		"body":         string(body),
+		"ok":           res.StatusCode >= 200 && res.StatusCode < 300,
+		"headers":      headers,
+		"headerValues": allHeaderValues(res.Header),
 	}, nil
+}
+
+func httpClientOptions(args []interface{}) (time.Duration, int, error) {
+	timeout := defaultHTTPClientTimeout
+	responseLimit := defaultHTTPResponseLimit
+	if len(args) < 5 {
+		return timeout, responseLimit, nil
+	}
+	options, ok := args[4].(map[string]interface{})
+	if !ok {
+		return 0, 0, fmt.Errorf("std.HttpReq options must be an object")
+	}
+	for name := range options {
+		if name != "timeoutMs" && name != "maxResponseBytes" {
+			return 0, 0, fmt.Errorf("unknown std.HttpReq option %q", name)
+		}
+	}
+	if value, ok := options["timeoutMs"]; ok {
+		milliseconds, err := positiveOptionInteger(value, "timeoutMs", int(maxHTTPClientTimeout/time.Millisecond))
+		if err != nil {
+			return 0, 0, err
+		}
+		timeout = time.Duration(milliseconds) * time.Millisecond
+	}
+	if value, ok := options["maxResponseBytes"]; ok {
+		limit, err := positiveOptionInteger(value, "maxResponseBytes", maxHTTPResponseLimit)
+		if err != nil {
+			return 0, 0, err
+		}
+		responseLimit = limit
+	}
+	return timeout, responseLimit, nil
+}
+
+func positiveOptionInteger(value interface{}, name string, maximum int) (int, error) {
+	if !isNumeric(value) {
+		return 0, fmt.Errorf("std.HttpReq option %s must be an integer between 1 and %d", name, maximum)
+	}
+	number, err := numericValue(value)
+	if err != nil {
+		return 0, fmt.Errorf("std.HttpReq option %s must be an integer between 1 and %d", name, maximum)
+	}
+	integer, ok := exactIntFromFloat(number)
+	if !ok || integer < 1 || integer > maximum {
+		return 0, fmt.Errorf("std.HttpReq option %s must be an integer between 1 and %d", name, maximum)
+	}
+	return integer, nil
 }
 
 func httpServerBuiltin(runtime *moduleRuntime) func([]interface{}) (interface{}, error) {
@@ -157,13 +218,14 @@ func scriptHTTPHandler(handler interface{}, handlerMu *sync.Mutex) http.Handler 
 		}
 
 		request := map[string]interface{}{
-			"method":     r.Method,
-			"path":       r.URL.Path,
-			"rawQuery":   r.URL.RawQuery,
-			"query":      firstQueryValues(r.URL.Query()),
-			"headers":    firstHeaderValues(r.Header),
-			"body":       string(body),
-			"remoteAddr": r.RemoteAddr,
+			"method":       r.Method,
+			"path":         r.URL.Path,
+			"rawQuery":     r.URL.RawQuery,
+			"query":        firstQueryValues(r.URL.Query()),
+			"headers":      firstHeaderValues(r.Header),
+			"headerValues": allHeaderValues(r.Header),
+			"body":         string(body),
+			"remoteAddr":   r.RemoteAddr,
 		}
 		handlerMu.Lock()
 		result, callErr := invokeHTTPHandler(handler, request)
@@ -293,6 +355,18 @@ func firstHeaderValues(headers http.Header) map[string]interface{} {
 		if len(values) > 0 {
 			out[strings.ToLower(key)] = values[0]
 		}
+	}
+	return out
+}
+
+func allHeaderValues(headers http.Header) map[string]interface{} {
+	out := make(map[string]interface{}, len(headers))
+	for key, values := range headers {
+		items := make([]interface{}, len(values))
+		for i, value := range values {
+			items[i] = value
+		}
+		out[strings.ToLower(key)] = newGeatsArray(items)
 	}
 	return out
 }

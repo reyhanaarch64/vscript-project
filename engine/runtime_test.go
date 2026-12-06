@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"os"
@@ -8,6 +9,47 @@ import (
 	"strings"
 	"testing"
 )
+
+func TestExitSignalRunsFinallyAndCannotBeCaught(t *testing.T) {
+	root := t.TempDir()
+	caughtPath := filepath.Join(root, "caught.txt")
+	finallyPath := filepath.Join(root, "finally.txt")
+	afterPath := filepath.Join(root, "after.txt")
+	source := fmt.Sprintf(`
+import std from "std:fs";
+function stop() { exit(23); }
+try {
+    stop();
+} catch (err) {
+    std.fs.writeFile(%q, "caught");
+} finally {
+    std.fs.writeFile(%q, "finally");
+}
+std.fs.writeFile(%q, "after");
+`, caughtPath, finallyPath, afterPath)
+
+	err := Run(source, "exit.gts")
+	var exitErr *ExitError
+	if !errors.As(err, &exitErr) || exitErr.Code != 23 || exitErr.CleanupError != nil {
+		t.Fatalf("Run() error = %#v, want exit status 23 with successful cleanup", err)
+	}
+	if got, err := os.ReadFile(finallyPath); err != nil || string(got) != "finally" {
+		t.Fatalf("finally result = %q, err=%v", got, err)
+	}
+	for _, path := range []string{caughtPath, afterPath} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s should not have been created, stat error=%v", path, err)
+		}
+	}
+}
+
+func TestExitBuiltinRejectsInvalidStatus(t *testing.T) {
+	for _, value := range []interface{}{-1.0, 256.0, 1.5, true, "1"} {
+		if _, err := exitBuiltin([]interface{}{value}); err == nil {
+			t.Errorf("exit(%v) should be rejected", value)
+		}
+	}
+}
 
 func TestRunGeneralPurposeProgram(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "result.json")

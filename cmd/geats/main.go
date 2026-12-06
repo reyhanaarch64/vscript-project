@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -44,6 +45,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if err := engine.RunWithArgs(string(source), file, programArgs); err != nil {
+		var exitErr *engine.ExitError
+		if errors.As(err, &exitErr) {
+			if exitErr.CleanupError != nil {
+				printError(stderr, exitErr.CleanupError)
+				return 1
+			}
+			return exitErr.Code
+		}
 		printError(stderr, err)
 		return 1
 	}

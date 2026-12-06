@@ -4,10 +4,52 @@ import (
 	"bytes"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestCLIEndToEndExitStatusAndStandardStreams(t *testing.T) {
+	binary := filepath.Join(t.TempDir(), "geats")
+	build := exec.Command("go", "build", "-o", binary, ".")
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build CLI: %v\n%s", err, output)
+	}
+
+	source := filepath.Join(t.TempDir(), "exit.gts")
+	program := `
+import std from "std:os";
+print(std.os.args()[0] + ":" + input());
+try {
+    exit(23);
+} catch (err) {
+    print("caught");
+} finally {
+    print("finally");
+}
+print("after");
+`
+	if err := os.WriteFile(source, []byte(program), 0600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(binary, source, "argument")
+	command.Stdin = strings.NewReader("input line\n")
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	err := command.Run()
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 23 {
+		t.Fatalf("CLI exit = %v, want status 23; stdout=%q stderr=%q", err, stdout.String(), stderr.String())
+	}
+	if got, want := stdout.String(), "argument:input line\nfinally\n"; got != want {
+		t.Fatalf("CLI stdout = %q, want %q", got, want)
+	}
+	if stderr.Len() != 0 {
+		t.Fatalf("CLI stderr = %q, want empty", stderr.String())
+	}
+}
 
 func TestHelpIsInEnglish(t *testing.T) {
 	var stdout, stderr bytes.Buffer
