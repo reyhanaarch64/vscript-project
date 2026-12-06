@@ -44,6 +44,24 @@ for i in 0..1 {
 
 contoh lainnya tersedia di direktori [`examples`](examples).
 
+## tooling
+
+```sh
+geats repl
+geats fmt [--check] <file-or-directory>...
+geats lint [file-or-directory]...
+geats test [file-or-directory]...
+geats trace <file.gts> [args...]
+```
+
+`repl` mempertahankan variable, function, dan cache module antar input; blok multi-line didukung. error pada satu input tidak mengakhiri sesi. gunakan `:help` atau `:quit`.
+
+`fmt` memformat file `.gts` menggunakan AST parser bahasa; `--check` memeriksa tanpa mengubah file. formatter idempotent dan mempertahankan komentar `//` sebagai baris tersendiri, sehingga komentar inline dapat berpindah ke baris berikutnya.
+
+`lint` memeriksa deklarasi tak terpakai, shadowing, dan jumlah argumen untuk function/builtin yang diketahui. warning menghasilkan exit status 1. `test` mencari `*_test.gts` atau `test_*.gts` di direktori yang diberikan (default `.`), menjalankan tiap file di process terpisah, dan melaporkan pass/fail. `assert(condition, message?)` hanya tersedia selama test berjalan.
+
+`trace` menjalankan script seperti biasa dan menulis lokasi setiap statement yang dieksekusi ke stderr.
+
 ## string dan function
 
 string helpers tersedia melalui `std:string`:

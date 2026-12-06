@@ -89,8 +89,9 @@ type FunctionStmt struct {
 func (FunctionStmt) stmtNode() {}
 
 type Parameter struct {
-	Name    string
-	Default Expr
+	Name     string
+	Default  Expr
+	Position SourcePosition
 }
 
 type ImportBinding struct {

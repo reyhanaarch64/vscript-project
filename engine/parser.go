@@ -254,7 +254,7 @@ func (p *Parser) functionParameters() ([]Parameter, error) {
 				return nil, p.errorAt(param, "parameter %q is declared more than once", param.Text)
 			}
 			seen[param.Text] = struct{}{}
-			parameter := Parameter{Name: param.Text}
+			parameter := Parameter{Name: param.Text, Position: p.sourcePosition(param)}
 			if p.match(TokenEqual) {
 				optionalSeen = true
 				parameter.Default, e = p.expression()

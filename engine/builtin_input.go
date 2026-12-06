@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -17,9 +16,12 @@ func inputBuiltin(runtime *moduleRuntime) func([]interface{}) (interface{}, erro
 		defer runtime.inputMu.Unlock()
 
 		if len(args) == 1 {
-			if _, err := fmt.Fprint(os.Stdout, formatValue(args[0])); err != nil {
+			runtime.outputMu.Lock()
+			if _, err := fmt.Fprint(runtime.stdout, formatValue(args[0])); err != nil {
+				runtime.outputMu.Unlock()
 				return nil, fmt.Errorf("failed to write input prompt: %w", err)
 			}
+			runtime.outputMu.Unlock()
 		}
 		line, err := runtime.inputReader.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {

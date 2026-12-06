@@ -25,6 +25,18 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "--version", "-v":
 		fmt.Fprintln(stdout, "geats 0.1.0")
 		return 0
+	case "repl":
+		return runREPL(args[1:], os.Stdin, stdout, stderr)
+	case "fmt":
+		return runFormat(args[1:], stdout, stderr)
+	case "lint":
+		return runLint(args[1:], stdout, stderr)
+	case "test":
+		return runTests(args[1:], stdout, stderr)
+	case "trace":
+		return runTrace(args[1:], stderr)
+	case "__test-file":
+		return runSingleTest(args[1:], stderr)
 	}
 
 	file := args[0]
@@ -94,8 +106,14 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "Usage:")
 	fmt.Fprintln(w, "  geats <file.gts> [args...]")
 	fmt.Fprintln(w, "  geats run <file.gts> [args...]")
+	fmt.Fprintln(w, "  geats repl")
+	fmt.Fprintln(w, "  geats fmt [--check] <file-or-directory>...")
+	fmt.Fprintln(w, "  geats lint [file-or-directory]...")
+	fmt.Fprintln(w, "  geats test [file-or-directory]...")
+	fmt.Fprintln(w, "  geats trace <file.gts> [args...]")
 	fmt.Fprintln(w, "  geats --help")
 	fmt.Fprintln(w, "  geats --version")
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Run a Geats script. Script arguments are available through std.os.args().")
+	fmt.Fprintln(w, "Run, test, format, lint, or trace Geats programs.")
+	fmt.Fprintln(w, "Script arguments are available through std.os.args().")
 }

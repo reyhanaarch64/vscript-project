@@ -17,7 +17,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
 | 5. module dan package | selesai | module lokal, package lokal, deklarasi dependency Git di `module.yaml`, resolver dependency transitif, cache, dan `module.lock.yaml` tersedia. |
 | 6. standard library dan CLI | selesai | exit status, semantik filesystem/path, HTTP client limits/header values, serta tes subprocess CLI tersedia. |
-| 7. tooling | sebagian | diagnostik CLI ringkas berkode dan `--help` sudah diperbarui; REPL, formatter, test runner, debugger, dan linter belum tersedia. |
+| 7. tooling | selesai | REPL persistent, formatter idempotent, test runner dengan assertion, execution trace, dan static linter tersedia. |
 | 8. tipe data wajib dan fitur lanjutan | perencanaan | kebutuhan tipe data wajib sudah dicatat, tetapi desain final dan implementasi belum ada. |
 
 ## prinsip pengembangan
@@ -65,7 +65,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - variadic parameter belum tersedia; default parameter harus berurutan di akhir signature.
 - belum ada string interpolation.
 - tidak ada `break`/`continue` berlabel untuk keluar dari beberapa loop sekaligus.
-- belum ada REPL, debugger, formatter, linter, atau test runner dari sisi bahasa.
+- debugger interaktif dengan breakpoint dan evaluasi variable belum tersedia; gunakan `geats trace` untuk melihat statement yang dieksekusi.
 - error lexical/syntax terjadi sebelum runtime; runtime/library synchronous dapat ditangkap. error top-level yang tidak ditangani menghentikan program. callback HTTP asynchronous tidak bisa ditangkap oleh script.
 - runtime menggunakan `nil` Go untuk merepresentasikan `null`; belum ada tipe nilai khusus atau type checking statis.
 - tidak ada string interpolation, variadic parameter, atau method syntax untuk string/array/object.
@@ -262,16 +262,16 @@ person.name = "hana";
 - [x] tampilkan error CLI satu baris dalam bahasa inggris dengan kode dan lokasi filename/baris/kolom untuk error syntax, runtime, import, serta pemanggilan library synchronous.
 - [x] sediakan `geats --help` dan `geats -h` dengan panduan bahasa inggris.
 - [x] gunakan warna merah untuk error di terminal interaktif, tanpa escape code pada output non-terminal atau saat `NO_COLOR` diatur.
-- REPL dengan state session dan error yang tidak mematikan sesi.
-- formatter dengan aturan style kanonis; formatter harus idempotent.
-- test runner bahasa dengan assertion API yang kecil dan laporan pass/fail.
-- debugger dasar atau mode trace setelah source location melekat ke node AST.
-- linter untuk variable tak terpakai, shadowing, arity yang bisa diperiksa, dan kesalahan umum.
+- [x] REPL dengan state session, multi-line input, dan error yang tidak mematikan sesi.
+- [x] formatter memakai parser/AST, idempotent, serta mempertahankan line comment.
+- [x] test runner dengan builtin `assert`, isolasi per file, dan laporan pass/fail.
+- [x] execution trace dengan source location statement ke stderr.
+- [x] linter untuk deklarasi tak terpakai, shadowing, dan arity yang dapat diperiksa.
 
 **kriteria selesai:**
 
-- setiap tool punya command CLI, dokumentasi, dan tes golden/input-output.
-- tooling menggunakan parser/runtime yang sama dan tidak mengimplementasikan ulang grammar.
+- [x] setiap tool punya command CLI, dokumentasi, dan tes input/output.
+- [x] tooling menggunakan parser/runtime yang sama dan tidak mengimplementasikan ulang grammar.
 
 ### tahap 8: static analysis dan fitur lanjutan
 

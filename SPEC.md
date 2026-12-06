@@ -255,5 +255,13 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 - string iteration langsung; iterasi collection hanya mendukung array dan object.
 - variadic parameter, string interpolation, dan method syntax untuk string/array/object.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.
-- API akses stdin selain `input()`, REPL, formatter, linter, debugger, dan test runner geats.
+- API akses stdin selain `input()`.
 - pengaturan permission/sandbox untuk filesystem, proses, dan HTTP.
+
+## 8. tooling CLI
+
+- `geats repl` menjalankan session persistent dengan multi-line input; error pada input tidak menghentikan sesi. `:help` dan `:quit` tersedia.
+- `geats fmt [--check]` memakai parser/AST, menerapkan format kanonis yang idempotent, dan mempertahankan komentar `//` sebagai baris tersendiri.
+- `geats lint` melaporkan deklarasi tak terpakai (`L1001`), shadowing/redeclaration (`L1002`), dan arity yang dapat diperiksa (`L1003`).
+- `geats test` menjalankan file `*_test.gts` atau `test_*.gts` secara terpisah; `assert(condition, message?)` hanya tersedia selama test.
+- `geats trace <file.gts>` menjalankan program dan menulis lokasi statement yang dieksekusi ke stderr.

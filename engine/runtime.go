@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -73,6 +74,12 @@ type moduleRuntime struct {
 	sqliteDBs   []*sqliteDBValue
 	inputReader *bufio.Reader
 	inputMu     sync.Mutex
+	stdout      io.Writer
+	stderr      io.Writer
+	outputMu    sync.Mutex
+	traceWriter io.Writer
+	traceMu     sync.Mutex
+	testMode    bool
 }
 
 func Run(source, filename string) (err error) {
@@ -97,6 +104,94 @@ func RunWithArgs(source, filename string, args []string) (err error) {
 	return runWithResolverAndArgs(source, filename, resolver, args)
 }
 
+// RunWithTrace executes source and writes a statement trace to traceOutput.
+func RunWithTrace(source, filename string, args []string, traceOutput io.Writer) error {
+	resolver, err := projectModuleResolverFromWorkingDirectory()
+	if err != nil {
+		return err
+	}
+	return runWithResolverOptions(source, filename, resolver, args, traceOutput, false)
+}
+
+// RunTest executes source with the test-only assert(condition, message?) builtin.
+func RunTest(source, filename string) error {
+	resolver, err := projectModuleResolverFromWorkingDirectory()
+	if err != nil {
+		return err
+	}
+	return runWithResolverOptions(source, filename, resolver, nil, nil, true)
+}
+
+type Session struct {
+	filename string
+	runtime  *moduleRuntime
+	env      *Env
+	closed   bool
+}
+
+// NewSession creates a persistent runtime session for interactive evaluation.
+func NewSession(filename string, args []string) (*Session, error) {
+	return NewSessionWithIO(filename, args, os.Stdin, os.Stdout, os.Stderr)
+}
+
+// NewSessionWithIO creates a persistent session using the project resolver and explicit streams.
+func NewSessionWithIO(filename string, args []string, stdin io.Reader, stdout, stderr io.Writer) (*Session, error) {
+	resolver, err := projectModuleResolverFromWorkingDirectory()
+	if err != nil {
+		return nil, err
+	}
+	return NewSessionWithResolverAndIO(filename, args, resolver, stdin, stdout, stderr)
+}
+
+// NewSessionWithResolver creates a persistent session using the supplied resolver.
+func NewSessionWithResolver(filename string, args []string, resolver ModuleResolver) (*Session, error) {
+	return NewSessionWithResolverAndIO(filename, args, resolver, os.Stdin, os.Stdout, os.Stderr)
+}
+
+// NewSessionWithResolverAndIO creates a session with explicit process streams.
+func NewSessionWithResolverAndIO(filename string, args []string, resolver ModuleResolver, stdin io.Reader, stdout, stderr io.Writer) (*Session, error) {
+	if resolver == nil {
+		return nil, fmt.Errorf("%s: module resolver must not be nil", filename)
+	}
+	runtime := newModuleRuntimeWithIO(resolver, args, nil, false, stdin, stdout, stderr)
+	return &Session{
+		filename: filename,
+		runtime:  runtime,
+		env:      newProgramEnv(filename, runtime),
+	}, nil
+}
+
+// Eval parses and executes one input chunk in the persistent session environment.
+func (s *Session) Eval(source string) (err error) {
+	if s.closed {
+		return fmt.Errorf("session is closed")
+	}
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			if signal, ok := recovered.(programExitSignal); ok {
+				err = &ExitError{Code: signal.code}
+			} else {
+				err = recoveredRuntimeError(recovered, s.filename)
+			}
+		}
+	}()
+	program, err := parseProgram(source, s.filename)
+	if err != nil {
+		return err
+	}
+	_, err = s.runtime.executeProgram(program, s.filename, s.env)
+	return err
+}
+
+// Close releases resources owned by the interactive session.
+func (s *Session) Close() error {
+	if s.closed {
+		return nil
+	}
+	s.closed = true
+	return libraryCallError(errors.Join(s.runtime.closeServers(), s.runtime.closeSQLiteDatabases()))
+}
+
 func projectModuleResolverFromWorkingDirectory() (ProjectModuleResolver, error) {
 	workingDirectory, err := os.Getwd()
 	if err != nil {
@@ -110,6 +205,10 @@ func projectModuleResolverFromWorkingDirectory() (ProjectModuleResolver, error) 
 }
 
 func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, args []string) (err error) {
+	return runWithResolverOptions(source, filename, resolver, args, nil, false)
+}
+
+func runWithResolverOptions(source, filename string, resolver ModuleResolver, args []string, traceOutput io.Writer, testMode bool) (err error) {
 	var runtime *moduleRuntime
 	defer func() {
 		if r := recover(); r != nil {
@@ -140,19 +239,45 @@ func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, ar
 	if err != nil {
 		return err
 	}
-	runtime = &moduleRuntime{
+	runtime = newModuleRuntime(resolver, args, traceOutput, testMode)
+	env := newProgramEnv(filename, runtime)
+	_, err = runtime.executeProgram(program, filename, env)
+	if err == nil && !testMode {
+		err = libraryCallError(runtime.waitForServers())
+	}
+	return err
+}
+
+func newModuleRuntime(resolver ModuleResolver, args []string, traceOutput io.Writer, testMode bool) *moduleRuntime {
+	return newModuleRuntimeWithIO(resolver, args, traceOutput, testMode, os.Stdin, os.Stdout, os.Stderr)
+}
+
+func newModuleRuntimeWithIO(resolver ModuleResolver, args []string, traceOutput io.Writer, testMode bool,
+	stdin io.Reader, stdout, stderr io.Writer) *moduleRuntime {
+	if stdin == nil {
+		stdin = os.Stdin
+	}
+	if stdout == nil {
+		stdout = os.Stdout
+	}
+	if stderr == nil {
+		stderr = os.Stderr
+	}
+	inputReader, ok := stdin.(*bufio.Reader)
+	if !ok {
+		inputReader = bufio.NewReader(stdin)
+	}
+	return &moduleRuntime{
 		resolver:    resolver,
 		cache:       map[string]map[string]interface{}{},
 		loading:     map[string]bool{},
 		programArgs: append([]string(nil), args...),
-		inputReader: bufio.NewReader(os.Stdin),
+		inputReader: inputReader,
+		stdout:      stdout,
+		stderr:      stderr,
+		traceWriter: traceOutput,
+		testMode:    testMode,
 	}
-	env := newProgramEnv(filename, runtime)
-	_, err = runtime.executeProgram(program, filename, env)
-	if err == nil {
-		err = libraryCallError(runtime.waitForServers())
-	}
-	return err
 }
 
 func recoveredRuntimeError(recovered interface{}, filename string) error {
@@ -182,13 +307,32 @@ func parseProgram(source, filename string) (*Program, error) {
 	return newParser(tokens, filename).Parse()
 }
 
+// IsIncompleteInput reports whether source ends while the lexer or parser expects more input.
+func IsIncompleteInput(source string) bool {
+	tokens, err := newLexer(source, "<repl>").Lex()
+	if err != nil {
+		var diagnostic *DiagnosticError
+		return errors.As(err, &diagnostic) && diagnostic.Message == "unterminated string literal"
+	}
+	parser := newParser(tokens, "<repl>")
+	_, err = parser.Parse()
+	if err == nil || !parser.check(TokenEOF) {
+		return false
+	}
+	var diagnostic *DiagnosticError
+	return errors.As(err, &diagnostic) && diagnostic.Kind == "syntax error"
+}
+
 func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
 	env := NewEnv(nil)
 	env.runtime = runtime
 	env.Define("__file", filename)
-	env.Define("print", printStream{})
+	env.Define("print", printStream{stdout: runtime.stdout, stderrOutput: runtime.stderr, mu: &runtime.outputMu})
 	env.Define("input", inputBuiltin(runtime))
 	env.Define("exit", exitBuiltin)
+	if runtime.testMode {
+		env.Define("assert", assertBuiltin)
+	}
 	for name, builtin := range collectionBuiltins() {
 		env.Define(name, builtin)
 	}
@@ -561,6 +705,11 @@ func execLocatedStmt(stmt LocatedStmt, env *Env) (err error) {
 			}
 		}
 	}()
+	if env != nil && env.runtime != nil {
+		if err := env.runtime.traceStatement(stmt.Position, stmt.Statement); err != nil {
+			return addRuntimeLocation(err, stmt.Position)
+		}
+	}
 	if tryStmt, ok := stmt.Statement.(TryStmt); ok {
 		return addCallStack(addRuntimeLocation(execTryStmt(tryStmt, env, stmt.Position), stmt.Position), env)
 	}
@@ -1081,9 +1230,9 @@ func property(v interface{}, name string) interface{} {
 	case printStream:
 		switch name {
 		case "out":
-			return printStream{}
+			return printStream{stdout: x.stdout, stderrOutput: x.stderrOutput, mu: x.mu}
 		case "err":
-			return printStream{stderr: true}
+			return printStream{stderr: true, stdout: x.stdout, stderrOutput: x.stderrOutput, mu: x.mu}
 		}
 	case *httpServerValue:
 		return x.property(name)
