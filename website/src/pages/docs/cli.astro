@@ -1,0 +1,71 @@
+---
+import SiteLayout from "../../layouts/SiteLayout.astro";
+---
+
+<SiteLayout title="cli & tooling" section="docs" description="referensi command line geats: jalankan script, eval, syntax check, formatter, linter, test, dan trace.">
+  <article class="docs-content">
+    <span class="eyebrow">command line</span>
+    <h1>cli & tooling.</h1>
+    <p class="lead">binary <code>geats</code> menjalankan source, memeriksa syntax, dan menyediakan formatter serta tooling dasar.</p>
+
+    <h2 id="run">jalankan program</h2>
+    <pre is:raw><code>geats main.gts
+geats run main.gts
+geats --version
+geats --help</code></pre>
+    <p>argument setelah file source diteruskan ke <code>std.os.args()</code>. file program standar memakai ekstensi <code>.gts</code>.</p>
+
+    <h2 id="eval">eval satu baris</h2>
+    <pre is:raw><code>geats -e 'print("halo geats")'
+geats --eval 'print(std.os.args())' first second</code></pre>
+    <p>kode inline dijalankan langsung. argument setelah kode diteruskan ke <code>std.os.args()</code>. standard module tetap perlu di-import di kode eval.</p>
+
+    <h2 id="check">syntax check</h2>
+    <pre is:raw><code>geats --check main.gts
+geats -c main.gts
+geats --check *.gts
+geats -c -r</code></pre>
+    <p><code>--check</code> atau <code>-c</code> mem-parse syntax tanpa menjalankan program dan tanpa me-resolve import. tanpa path, hanya file <code>.gts</code> di folder kerja yang diperiksa. <code>-r</code> juga memeriksa subfolder.</p>
+    <p>kalau output menulis <code>syntax check passed (6 file(s))</code>, artinya enam file berhasil diparse dan tidak ada syntax error. pemeriksaan ini tidak membuktikan bahwa program bebas runtime error.</p>
+
+    <h2 id="formatter">formatter</h2>
+    <pre is:raw><code>geats fmt main.gts
+geats fmt src/
+geats fmt --check main.gts</code></pre>
+    <p>formatter menggunakan parser AST Geats. <code>--check</code> memeriksa format tanpa mengubah file. formatting yang dihasilkan idempotent.</p>
+
+    <h2 id="lint">linter</h2>
+    <pre is:raw><code>geats lint
+geats lint src/</code></pre>
+    <p>linter memberi warning untuk declaration yang tidak digunakan, shadowing, dan jumlah argument function/builtin yang diketahui. warning menghasilkan exit status 1.</p>
+
+    <h2 id="tests">test</h2>
+    <pre is:raw><code>geats test
+geats test src/</code></pre>
+    <p>command ini mencari <code>*_test.gts</code> atau <code>test_*.gts</code> di directory yang diberikan (default <code>.</code>) dan menjalankan setiap file di process terpisah. gunakan <code>assert(condition, message?)</code> di test.</p>
+
+    <h2 id="trace">trace</h2>
+    <pre is:raw><code>geats trace main.gts [args...]</code></pre>
+    <p>program berjalan seperti biasa; lokasi statement yang dieksekusi ditulis ke stderr.</p>
+
+    <h2 id="errors">diagnostik & exit code</h2>
+    <p>error menunjukkan file, baris, kolom, kode diagnostik, dan pesan; runtime error juga menyertakan stack trace function. error terminal berwarna merah jika stdout/stderr interaktif, dan warna nonaktif untuk output non-terminal atau saat <code>NO_COLOR</code> diatur.</p>
+    <div class="doc-table-wrap">
+      <table>
+        <thead><tr><th>kode</th><th>kategori</th></tr></thead>
+        <tbody>
+          <tr><td>E0001</td><td>cli argument atau command</td></tr>
+          <tr><td>E1001</td><td>lexer / tokenisasi</td></tr>
+          <tr><td>E2001</td><td>parser / syntax</td></tr>
+          <tr><td>E3001</td><td>runtime</td></tr>
+          <tr><td>E4001</td><td>module / import</td></tr>
+          <tr><td>E5001</td><td>standard library</td></tr>
+          <tr><td>E9001</td><td>internal error</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="callout">
+      <p>perintah build dari source dan instruksi kontribusi ada di <a href="https://github.com/reyhanaarch64/geats-lang">repository GitHub</a>.</p>
+    </div>
+  </article>
+</SiteLayout>

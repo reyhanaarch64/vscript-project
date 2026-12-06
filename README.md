@@ -2,6 +2,10 @@
 
 geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, string, URL, XML, CSV, YAML, ZIP, regex, UUID, Base64, filesystem, json, environment variable, proses, SQLite, dan HTTP.
 
+## dokumentasi web
+
+panduan belajar lengkap tersedia di situs dokumentasi geats. jalankan lokal dengan `cd website && npm ci && npm run dev`; deploy di Vercel dengan project root `website` (Astro, output `dist`). download binary untuk tiap platform serta installer terminal tersedia dari situs tersebut.
+
 ## build
 
 butuh go 1.23 atau lebih baru.

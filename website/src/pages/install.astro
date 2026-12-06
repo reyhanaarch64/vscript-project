@@ -1,0 +1,207 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+
+const repo = "reyhanaarch64/geats-lang";
+const releaseURL = `https://github.com/${repo}/releases/latest/download`;
+---
+
+<SiteLayout
+  title="install & download"
+  section="install"
+  description="download binary Geats sesuai OS dan arsitektur, atau install langsung lewat terminal."
+>
+  <section class="install-hero">
+    <div class="section-wrap">
+      <span class="eyebrow">geats 0.4.0 · binary releases</span>
+      <h1 style="margin:1rem 0">siap jalan. <span class="accent">tanpa ribet.</span></h1>
+      <p class="lead">
+        pilih platform dan arsitektur untuk download binary yang cocok. geats juga bisa dipasang
+        langsung lewat terminal Linux, macOS, atau Termux.
+      </p>
+
+      <div class="download-panel">
+        <div>
+          <div class="field">
+            <label for="platform">sistem operasi</label>
+            <select id="platform" name="platform">
+              <option value="linux">linux</option>
+              <option value="termux">android / termux</option>
+              <option value="darwin">macOS</option>
+              <option value="windows">windows</option>
+            </select>
+          </div>
+          <div class="field" style="margin-top:1rem">
+            <label for="architecture">arsitektur</label>
+            <select id="architecture" name="architecture">
+              <option value="amd64">x86_64 / amd64</option>
+              <option value="arm64">ARM64</option>
+              <option value="386">x86 32-bit</option>
+            </select>
+          </div>
+          <p class="download-meta" id="detected-platform" aria-live="polite">pilih binary yang cocok dengan perangkatmu.</p>
+        </div>
+        <div class="download-result">
+          <span class="kicker">binary pilihanmu</span>
+          <strong id="build-name">geats linux amd64</strong>
+          <p id="build-description">arsip berisi binary CLI dan file license.</p>
+          <a class="button small" id="download-button" href={`${releaseURL}/geats-linux-amd64.tar.gz`}>
+            download binary <span aria-hidden="true">↓</span>
+          </a>
+          <span class="download-meta">
+            <a href={`${releaseURL}/SHA256SUMS`}>sha256 checksums ↗</a>
+            <span aria-hidden="true"> · </span>
+            <a href={`https://github.com/${repo}/releases`}>semua releases ↗</a>
+          </span>
+        </div>
+      </div>
+
+      <div class="section" style="padding-bottom:0">
+        <span class="kicker">install lewat terminal</span>
+        <h2 style="margin:.55rem 0 1rem">satu command, langsung terpasang.</h2>
+        <p>installer mendeteksi OS dan arsitektur, lalu memasang geats ke <code>~/.local/bin</code> atau <code>$PREFIX/bin</code> di Termux.</p>
+        <div class="install-command">
+          <code id="install-command">curl -fsSL https://your-site.vercel.app/install.sh | sh</code>
+          <button type="button" id="copy-install">salin</button>
+        </div>
+        <p class="release-note" style="margin-top:.7rem">
+          installer membutuhkan <code>curl</code> dan <code>tar</code>. baca script-nya dulu di
+          <a class="text-link" href="/install.sh">/install.sh</a> kalau ingin memeriksa sebelum menjalankan.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-wrap">
+      <div class="section-heading">
+        <div>
+          <span class="kicker">build yang tersedia</span>
+          <h2 style="margin-top:.55rem">pilih sesuai perangkat.</h2>
+        </div>
+        <p>binary dibuat tanpa CGO. Termux memakai binary Linux ARM64.</p>
+      </div>
+      <div class="platform-grid">
+        <div class="platform-card"><strong>linux · x86_64</strong><span>amd64 · .tar.gz</span></div>
+        <div class="platform-card"><strong>linux · ARM64</strong><span>arm64 · .tar.gz</span></div>
+        <div class="platform-card"><strong>linux · x86 32-bit</strong><span>386 · .tar.gz</span></div>
+        <div class="platform-card"><strong>macOS · Intel</strong><span>amd64 · .tar.gz</span></div>
+        <div class="platform-card"><strong>macOS · Apple Silicon</strong><span>arm64 · .tar.gz</span></div>
+        <div class="platform-card"><strong>windows · x86_64 / ARM64</strong><span>amd64 / arm64 · .zip</span></div>
+        <div class="platform-card"><strong>android · Termux</strong><span>arm64 · Linux binary</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:0">
+    <div class="section-wrap">
+      <div class="grid two">
+        <article class="card">
+          <span class="card-icon">01</span>
+          <h3>arsip manual</h3>
+          <p>extract file yang didownload, pindahkan binary <code>geats</code> ke folder di <code>PATH</code>, lalu jalankan <code>geats --version</code>.</p>
+        </article>
+        <article class="card">
+          <span class="card-icon">02</span>
+          <h3>mulai bikin program</h3>
+          <p>simpan kode sebagai <code>main.gts</code>, jalankan <code>geats main.gts</code>, dan pelajari dasar bahasa lewat panduan.</p>
+          <a class="text-link" href="/docs/">buka dokumentasi <span>→</span></a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <script define:vars={{ repo }}>
+    const builds = {
+      linux: ["amd64", "arm64", "386"],
+      termux: ["arm64"],
+      darwin: ["amd64", "arm64"],
+      windows: ["amd64", "arm64"],
+    };
+    const labels = {
+      linux: "linux",
+      termux: "android / termux",
+      darwin: "macOS",
+      windows: "windows",
+    };
+    const platformSelect = document.querySelector("#platform");
+    const architectureSelect = document.querySelector("#architecture");
+    const downloadButton = document.querySelector("#download-button");
+    const buildName = document.querySelector("#build-name");
+    const buildDescription = document.querySelector("#build-description");
+    const detected = document.querySelector("#detected-platform");
+    const releaseURL = `https://github.com/${repo}/releases/latest/download`;
+
+    function assetName(platform, architecture) {
+      const releasePlatform = platform === "termux" ? "linux" : platform;
+      const extension = releasePlatform === "windows" ? "zip" : "tar.gz";
+      return `geats-${releasePlatform}-${architecture}.${extension}`;
+    }
+
+    function updateBuild() {
+      const platform = platformSelect.value;
+      const architecture = architectureSelect.value;
+      const filename = assetName(platform, architecture);
+      downloadButton.href = `${releaseURL}/${filename}`;
+      downloadButton.download = filename;
+      buildName.textContent = `geats ${labels[platform]} ${architecture}`;
+      buildDescription.textContent = platform === "termux"
+        ? "Linux ARM64 binary untuk Termux. extract lalu pasang ke $PREFIX/bin."
+        : platform === "windows"
+          ? "arsip ZIP berisi geats.exe dan file license."
+          : "arsip berisi binary CLI dan file license.";
+    }
+
+    function setPlatform(platform, preferredArchitecture) {
+      if (!builds[platform]) return;
+      platformSelect.value = platform;
+      architectureSelect.replaceChildren(...builds[platform].map((architecture) => {
+        const option = document.createElement("option");
+        option.value = architecture;
+        option.textContent = architecture === "amd64" ? "x86_64 / amd64"
+          : architecture === "arm64" ? "ARM64" : "x86 32-bit";
+        return option;
+      }));
+      architectureSelect.value = builds[platform].includes(preferredArchitecture)
+        ? preferredArchitecture
+        : builds[platform][0];
+      updateBuild();
+    }
+
+    function detectDevice() {
+      const userAgent = navigator.userAgent.toLowerCase();
+      const platform = (navigator.userAgentData?.platform || navigator.platform || "").toLowerCase();
+      const architectureHint = userAgent.includes("aarch64") || userAgent.includes("arm64") ||
+        platform.includes("arm") ? "arm64" : "amd64";
+      if (userAgent.includes("android")) {
+        setPlatform("termux", "arm64");
+        detected.textContent = "android terdeteksi · binary Termux tersedia untuk ARM64";
+      } else if (platform.includes("mac") || userAgent.includes("mac os")) {
+        setPlatform("darwin", architectureHint);
+        detected.textContent = "macOS terdeteksi · cek arsitektur jika memakai Rosetta";
+      } else if (platform.includes("win") || userAgent.includes("windows")) {
+        setPlatform("windows", architectureHint);
+        detected.textContent = "windows terdeteksi · file download berupa ZIP";
+      } else {
+        setPlatform("linux", architectureHint);
+        detected.textContent = "platform terdeteksi sebagai Linux · kamu bisa mengganti pilihan secara manual";
+      }
+    }
+
+    platformSelect.addEventListener("change", () => setPlatform(platformSelect.value, architectureSelect.value));
+    architectureSelect.addEventListener("change", updateBuild);
+    detectDevice();
+
+    const installCommand = document.querySelector("#install-command");
+    const copyInstall = document.querySelector("#copy-install");
+    installCommand.textContent = `curl -fsSL ${window.location.origin}/install.sh | sh`;
+    copyInstall.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(installCommand.textContent);
+        copyInstall.textContent = "tersalin";
+      } catch {
+        copyInstall.textContent = "gagal";
+      }
+      window.setTimeout(() => (copyInstall.textContent = "salin"), 1400);
+    });
+  </script>
+</SiteLayout>

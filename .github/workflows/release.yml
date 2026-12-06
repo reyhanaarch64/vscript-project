@@ -1,0 +1,95 @@
+name: release binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.platform }} ${{ matrix.architecture }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            goos: linux
+            architecture: amd64
+          - platform: linux
+            goos: linux
+            architecture: arm64
+          - platform: linux
+            goos: linux
+            architecture: "386"
+          - platform: darwin
+            goos: darwin
+            architecture: amd64
+          - platform: darwin
+            goos: darwin
+            architecture: arm64
+          - platform: windows
+            goos: windows
+            architecture: amd64
+          - platform: windows
+            goos: windows
+            architecture: arm64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build and archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          mkdir -p staging
+          binary="geats"
+          if [[ "${{ matrix.goos }}" == "windows" ]]; then
+            binary="geats.exe"
+          fi
+          CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.architecture }}" \
+            go build -trimpath -ldflags="-s -w -X main.version=${version}" \
+            -o "staging/${binary}" ./cmd/geats
+          cp LICENSE staging/LICENSE
+          if [[ "${{ matrix.goos }}" == "windows" ]]; then
+            archive="geats-${{ matrix.platform }}-${{ matrix.architecture }}.zip"
+            (cd staging && zip -q "../${archive}" "${binary}" LICENSE)
+          else
+            archive="geats-${{ matrix.platform }}-${{ matrix.architecture }}.tar.gz"
+            tar -C staging -czf "${archive}" "${binary}" LICENSE
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geats-${{ matrix.platform }}-${{ matrix.architecture }}
+          path: geats-${{ matrix.platform }}-${{ matrix.architecture }}.*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: publish GitHub release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: geats-*
+          path: dist
+          merge-multiple: true
+      - name: generate checksums
+        run: cd dist && sha256sum geats-* > SHA256SUMS
+      - name: create release and upload assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "Geats $TAG" --generate-notes
+          fi
+          gh release upload "$TAG" dist/* --clobber

@@ -1,0 +1,148 @@
+---
+import SiteLayout from "../layouts/SiteLayout.astro";
+---
+
+<SiteLayout
+  title="bahasa scripting general-purpose"
+  description="kenalan dengan geats, bahasa scripting general-purpose buatan reyhan ardiansah. pelajari syntax, standard library, dan cara mulai pakai."
+>
+  <section class="hero">
+    <div class="section-wrap">
+      <div class="hero-grid">
+        <div class="hero-copy">
+          <span class="eyebrow">bahasa scripting · go-powered</span>
+          <h1>kode yang terasa <span class="accent">ringkas.</span><br />kemungkinan yang luas.</h1>
+          <p class="lead">
+            geats adalah bahasa scripting general-purpose yang ringan, dibuat untuk belajar,
+            bereksperimen, dan bikin sesuatu—tanpa setup yang ribet.
+          </p>
+          <div class="button-row">
+            <a class="button" href="/install/">mulai pakai geats <span aria-hidden="true">→</span></a>
+            <a class="button secondary" href="/docs/">jelajahi dokumentasi</a>
+          </div>
+          <div class="hero-meta">
+            <span>source <code>.gts</code></span>
+            <span>cli <code>geats</code></span>
+            <span>rilis <code>0.4.0</code></span>
+          </div>
+        </div>
+        <div class="hero-terminal terminal" aria-label="contoh program geats">
+          <div class="terminal-bar">
+            <i class="terminal-dot"></i><i class="terminal-dot"></i><i class="terminal-dot"></i>
+            <span class="terminal-title">hello.gts</span>
+          </div>
+          <pre is:raw><code><span class="syntax-comment">// program pertamamu</span>
+<span class="syntax-key">function</span> <span class="syntax-fn">greet</span>(name) {
+    <span class="syntax-key">return</span> `halo, ${name}!`;
+}
+
+<span class="syntax-key">let</span> language = <span class="syntax-string">"geats"</span>;
+<span class="syntax-fn">print</span>(<span class="syntax-fn">greet</span>(language));
+
+<span class="syntax-comment">// jalankan: geats hello.gts</span></code></pre>
+        </div>
+      </div>
+      <div class="hero-bottom">
+        <p>01 / small language · 02 / explicit standard library · 03 / no native dependencies</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section features">
+    <div class="section-wrap">
+      <div class="section-heading">
+        <div>
+          <span class="kicker">kenapa geats</span>
+          <h2 style="margin-top:.55rem">mulai dari yang penting.</h2>
+        </div>
+        <p>fitur inti yang cukup buat menulis script beneran, dengan ruang untuk terus berkembang.</p>
+      </div>
+      <div class="grid three">
+        <article class="card feature-card">
+          <div class="feature-number">01 / mudah dibaca</div>
+          <h3>syntax yang sederhana</h3>
+          <p>variable, function, array, object, conditional, loop, dan error handling dalam satu bahasa yang konsisten.</p>
+        </article>
+        <article class="card feature-card">
+          <div class="feature-number">02 / siap dipakai</div>
+          <h3>standard library berguna</h3>
+          <p>filesystem, JSON, HTTP, SQLite, URL, CSV, YAML, XML, ZIP, regex, UUID, Base64, dan banyak lagi.</p>
+        </article>
+        <article class="card feature-card">
+          <div class="feature-number">03 / ringan</div>
+          <h3>satu binary, langsung jalan</h3>
+          <p>CLI dibangun dengan Go tanpa CGO. jalankan file <code>.gts</code> tanpa runtime multimedia atau setup panjang.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-wrap">
+      <div class="section-heading">
+        <div>
+          <span class="kicker">jalur belajar</span>
+          <h2 style="margin-top:.55rem">satu langkah setiap kali.</h2>
+        </div>
+        <p>dari install pertama sampai pakai module dan tooling untuk project kamu.</p>
+      </div>
+      <div class="grid three">
+        <a class="card" href="/install/">
+          <span class="card-icon">↓</span>
+          <h3>1. install</h3>
+          <p>pilih binary sesuai platform, atau install langsung lewat terminal.</p>
+          <span class="text-link">halaman install <span>→</span></span>
+        </a>
+        <a class="card" href="/docs/">
+          <span class="card-icon">{ }</span>
+          <h3>2. tulis program</h3>
+          <p>ikuti tutorial singkat untuk membuat dan menjalankan file Geats pertamamu.</p>
+          <span class="text-link">mulai belajar <span>→</span></span>
+        </a>
+        <a class="card" href="/docs/stdlib/">
+          <span class="card-icon">std</span>
+          <h3>3. bangun lebih jauh</h3>
+          <p>jelajahi seluruh standard library dan pilih API sesuai kebutuhanmu.</p>
+          <span class="text-link">lihat reference <span>→</span></span>
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="quote-band">
+    <div class="section-wrap">
+      <blockquote>
+        “bahasa pemrograman terbaik untuk mulai belajar adalah bahasa yang bikin kamu
+        <span class="accent">penasaran buat mencoba.</span>”
+      </blockquote>
+      <cite>geats lang · dibuat oleh Reyhan Ardiansah</cite>
+    </div>
+  </section>
+
+  <section class="section" style="padding-top:1rem">
+    <div class="section-wrap">
+      <div class="section-heading">
+        <div>
+          <span class="kicker">proyek open source</span>
+          <h2 style="margin-top:.55rem">dibangun terbuka.</h2>
+        </div>
+      </div>
+      <div class="grid two">
+        <div class="card">
+          <h3>developer</h3>
+          <p>geats dibuat dan dikembangkan oleh <strong style="color:var(--text)">Reyhan Ardiansah</strong>.</p>
+          <a class="text-link" href="https://github.com/reyhanaarch64" target="_blank" rel="noreferrer">
+            github developer <span>↗</span>
+          </a>
+        </div>
+        <div class="card">
+          <h3>source code & kontribusi</h3>
+          <p>lihat implementasi, baca changelog, laporkan bug, atau ikut berkontribusi.</p>
+          <a class="text-link" href="https://github.com/reyhanaarch64/geats-lang" target="_blank" rel="noreferrer">
+            buka repository geats <span>↗</span>
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</SiteLayout>

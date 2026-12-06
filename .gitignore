@@ -3,3 +3,6 @@ dist/
 .geats_modules/.cache/
 *.log
 .DS_Store
+website/node_modules/
+website/.astro/
+website/dist/

@@ -18,6 +18,8 @@ proyek ini tidak lagi memiliki fitur video/audio, renderer, timeline, atau depen
 - `engine/package_resolver.go`: resolver package lokal dari `.geats_modules` dan `manifest.yaml`.
 - `engine/*_test.go`: unit/integration tests lexer, parser, runtime, modules/packages, standard library, HTTP, dan proses.
 - `examples/`: program `.gts`, termasuk contoh module di `examples/modules/`.
+- `website/`: situs dokumentasi Astro statis untuk Vercel; panduan bahasa, reference standard library, dan download release.
+- `.github/workflows/release.yml`: build binary lintas platform dan upload assets saat tag `v*` dipush.
 - `README.md`: panduan pemakaian ringkas.
 - `SPEC.md`: kontrak bahasa dan standard library yang saat ini diimplementasikan.
 - `ROADMAP.md`: status fitur dan rencana teknis, bukan spesifikasi perilaku.
@@ -37,6 +39,8 @@ go test -race ./...
 ```
 
 gunakan test yang paling sempit untuk iterasi, lalu jalankan checks yang relevan sebelum selesai. untuk perubahan runtime, parser, module, atau standard library, minimal jalankan `go test ./...`; jalankan vet/race/build jika perubahan menyentuh concurrency, proses, HTTP, atau integrasi.
+
+untuk situs dokumentasi, jalankan `cd website && npm ci && npm run build`. deploy Vercel memakai project root `website`, framework Astro, build command `npm run build`, dan output directory `dist`.
 
 buat test yang deterministik:
 

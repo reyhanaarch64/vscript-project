@@ -15,7 +15,7 @@ echo
 
 CGO_ENABLED=0 go build \
     -trimpath \
-    -ldflags="-s -w" \
+    -ldflags="-s -w -X main.version=${VERSION}" \
     -o "$OUT" \
     ./cmd/geats
 

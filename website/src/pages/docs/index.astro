@@ -1,0 +1,105 @@
+---
+import SiteLayout from "../../layouts/SiteLayout.astro";
+
+const guides = [
+  { title: "syntax bahasa", description: "variable, tipe nilai, operator, function, loop, template string, dan error.", href: "/docs/syntax/", tags: "syntax variable function string array object loop" },
+  { title: "modules & import", description: "standard library, local modules, package YAML, dan dependency Git.", href: "/docs/modules/", tags: "module import package library git yaml" },
+  { title: "standard library", description: "reference module bawaan, fungsi, property, dan contoh penggunaannya.", href: "/docs/stdlib/", tags: "std standard library api math fs json http sqlite csv yaml zip" },
+  { title: "cli & tooling", description: "perintah geats, eval, syntax check, formatter, linter, test, dan trace.", href: "/docs/cli/", tags: "cli command check formatter lint test trace eval" },
+];
+---
+
+<SiteLayout
+  title="dokumentasi"
+  section="docs"
+  description="panduan belajar bahasa pemrograman geats: syntax, module, standard library, CLI, dan contoh program."
+>
+  <article class="docs-content">
+    <span class="eyebrow">dokumentasi geats 0.4.0</span>
+    <h1>belajar geats.</h1>
+    <p class="lead">
+      panduan dari program pertamamu sampai memakai standard library dan membangun project sendiri.
+      semua contoh menggunakan syntax yang tersedia di geats 0.4.0.
+    </p>
+
+    <div class="callout">
+      <p><strong style="color:var(--text)">belum install?</strong> download binary untuk OS kamu atau pasang lewat terminal di <a href="/install/">halaman install</a>.</p>
+    </div>
+
+    <h2 id="quick-start">mulai dalam satu menit</h2>
+    <p>simpan kode ini sebagai <code>hello.gts</code>, lalu jalankan dari terminal:</p>
+    <pre is:raw><code>function greet(name) {
+    return `halo, ${name}!`;
+}
+
+let language = "geats";
+print(greet(language));</code></pre>
+    <pre is:raw><code>geats hello.gts
+# halo, geats!</code></pre>
+    <p>
+      <code>.gts</code> adalah ekstensi source file Geats. <code>print()</code> tersedia langsung
+      tanpa import; standard library lain harus di-import secara eksplisit.
+    </p>
+
+    <h2 id="learning-path">jalur belajar</h2>
+    <div class="doc-search">
+      <label class="sr-only" for="guide-search">cari topik dokumentasi</label>
+      <input id="guide-search" type="search" placeholder="cari topik: array, import, csv..." autocomplete="off" />
+    </div>
+    <div class="doc-cards" id="guide-cards">
+      {guides.map((guide) => (
+        <a
+          class="doc-card"
+          href={guide.href}
+          data-search={`${guide.title} ${guide.description} ${guide.tags}`.toLowerCase()}
+        >
+          <h3>{guide.title}</h3>
+          <p>{guide.description}</p>
+        </a>
+      ))}
+    </div>
+    <p id="no-guides" hidden>topik itu belum ketemu. coba kata kunci lain.</p>
+
+    <h2 id="contoh-program">contoh program</h2>
+    <p>contoh ini membaca nama, memakai array, lalu mencetak sapaan untuk setiap orang:</p>
+    <pre is:raw><code>let names = ["rei", "hana", "bima"];
+
+for index, name in names {
+    print(`${index + 1}. halo, ${name}`);
+}</code></pre>
+    <p>
+      program dapat memakai function, kondisi, loop, array, object, serta meng-import module.
+      pelajari bentuk dan aturan tiap syntax di <a href="/docs/syntax/">panduan syntax</a>.
+    </p>
+
+    <h2 id="cara-pakai-reference">cara membaca reference</h2>
+    <ul>
+      <li>signature API ditulis seperti <code>std.json.decode(text)</code>.</li>
+      <li>nama module harus di-import sebelum dipakai; beberapa module dapat digabung di namespace <code>std</code>.</li>
+      <li>property seperti <code>std.os.arch</code> dibaca tanpa tanda kurung, sedangkan function seperti <code>std.os.args()</code> dipanggil dengan tanda kurung.</li>
+      <li>error argument atau operasi library dilaporkan sebagai runtime error; jangan mengasumsikan input invalid menghasilkan nilai kosong.</li>
+      <li>informasi batas ukuran dan perilaku detail ada di bagian module masing-masing.</li>
+    </ul>
+
+    <h2 id="next">selanjutnya</h2>
+    <div class="button-row">
+      <a class="button small" href="/docs/syntax/">pelajari syntax <span>→</span></a>
+      <a class="button secondary small" href="/docs/stdlib/">jelajahi standard library</a>
+    </div>
+  </article>
+  <script>
+    const search = document.querySelector<HTMLInputElement>("#guide-search");
+    const cards = Array.from(document.querySelectorAll<HTMLAnchorElement>(".doc-card"));
+    const empty = document.querySelector<HTMLElement>("#no-guides");
+    search?.addEventListener("input", () => {
+      const query = search.value.trim().toLowerCase();
+      let shown = 0;
+      for (const card of cards) {
+        const visible = (card.dataset.search ?? "").includes(query);
+        card.hidden = !visible;
+        if (visible) shown++;
+      }
+      if (empty) empty.hidden = shown > 0;
+    });
+  </script>
+</SiteLayout>

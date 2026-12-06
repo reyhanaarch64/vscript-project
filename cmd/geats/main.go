@@ -9,6 +9,8 @@ import (
 	"geats/engine"
 )
 
+var version = "0.4.0"
+
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
@@ -23,7 +25,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printUsage(stdout)
 		return 0
 	case "--version", "-v":
-		fmt.Fprintln(stdout, "geats 0.4.0")
+		fmt.Fprintf(stdout, "geats %s\n", version)
 		return 0
 	case "-e", "--eval":
 		return runEval(args[1:], stderr)
