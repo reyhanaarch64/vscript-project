@@ -19,6 +19,16 @@ func builtinModuleSource(specifier string, runtime *moduleRuntime) (ModuleSource
 		exports = map[string]interface{}{"regex": regexModule()}
 	case "std:base64":
 		exports = map[string]interface{}{"base64": base64Module()}
+	case "std:url":
+		exports = map[string]interface{}{"url": urlModule()}
+	case "std:xml":
+		exports = map[string]interface{}{"xml": xmlModule()}
+	case "std:csv":
+		exports = map[string]interface{}{"csv": csvModule()}
+	case "std:zip":
+		exports = map[string]interface{}{"zip": zipModule()}
+	case "std:yaml":
+		exports = map[string]interface{}{"yaml": yamlModule()}
 	case "std:env":
 		exports = map[string]interface{}{"env": environmentModule()}
 	case "std:time":

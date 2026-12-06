@@ -23,7 +23,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		printUsage(stdout)
 		return 0
 	case "--version", "-v":
-		fmt.Fprintln(stdout, "geats 0.3.0")
+		fmt.Fprintln(stdout, "geats 0.4.0")
 		return 0
 	case "-e", "--eval":
 		return runEval(args[1:], stderr)

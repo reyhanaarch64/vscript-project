@@ -1,5 +1,10 @@
 # changelog
 
+## 0.4.0
+
+- menambahkan standard module URL, XML, CSV, YAML, dan ZIP
+- membatasi ukuran parse/encode data dan ekstraksi ZIP; ekstraksi menolak traversal dan symlink
+
 ## 0.3.0
 
 - menambahkan standard module `std:uuid`, `std:regex`, dan `std:base64`

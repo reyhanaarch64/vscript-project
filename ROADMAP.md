@@ -16,7 +16,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | 3. string dan fungsi | selesai | string utilities Unicode, template string interpolation, function expression/closure, default parameter, dan return kosong tersedia dan dites. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
 | 5. module dan package | selesai | module lokal, package lokal, deklarasi dependency Git di `modules.yaml`, resolver dependency transitif, cache, dan `modules.lock.yaml` tersedia. |
-| 6. standard library dan CLI | selesai | exit status, filesystem/path, HTTP, SMTP TLS eksperimental, UUID, regex, Base64, inline eval, dan syntax check tersedia. |
+| 6. standard library dan CLI | selesai | exit status, filesystem/path, HTTP, SMTP TLS eksperimental, UUID, regex, Base64, URL, XML, CSV, YAML, ZIP, inline eval, dan syntax check tersedia. |
 | 7. tooling | selesai | REPL persistent, formatter idempotent, test runner dengan assertion, execution trace, dan static linter tersedia. |
 
 ## prinsip pengembangan
@@ -41,9 +41,9 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 - operator unary `!`, `+`, `-`; aritmatika `+`, `-`, `*`, `/`, `%`; equality; perbandingan; dan boolean `&&`/`||`.
 - short-circuit untuk `&&`/`||`; hasil operator tersebut boolean.
 - akses array/string dengan index, akses object dengan key, dan property `length` untuk string, array, dan object.
-- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
+- standard library di-import secara eksplisit melalui `std:*`: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:url`, `std:xml`, `std:csv`, `std:yaml`, `std:zip`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, dan `std:httpServer`; `std:http` menggabungkan API HTTP.
 - input/output dasar adalah fitur inti tanpa import: `input(prompt?)` membaca stdin; `print(...)` dan `print.out(...)` menulis ke stdout; `print.err(...)` menulis ke stderr.
-- filesystem, path, JSON encode/decode, string utilities, environment variable, dan waktu tersedia melalui `std.fs`, `std.path`, `std.json`, `std.string`, `std.env`, dan `std.time`.
+- filesystem, path, JSON, string/URL utilities, XML, CSV, YAML, ZIP, environment variable, dan waktu tersedia melalui module `std:*` khusus.
 - HTTP client `std.HttpReq(method, url, body?, headers?)` menghasilkan object `status`, `body`, `ok`, dan `headers`.
 - HTTP server lokal tersedia melalui `std.HttpServer(port, handler, host?)`; default bind ke `127.0.0.1`, ukuran request body dibatasi 1 MiB, dan shutdown mendukung `SIGINT`/`SIGTERM`.
 - `std.os` menyediakan eksekusi executable tanpa shell, cwd, argumen script, platform, dan arsitektur.
@@ -231,7 +231,7 @@ person.name = "hana";
 **sudah tersedia:**
 
 - [x] standard library dipisah berdasarkan tanggung jawab dan di-import secara eksplisit memakai prefix `std:*`; input/output dasar tetap menjadi fitur inti.
-- [x] modul `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
+- [x] modul `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:url`, `std:xml`, `std:csv`, `std:yaml`, `std:zip`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, `std:httpServer`, serta gabungan `std:http`.
 - [x] output stdout/stderr melalui `print`, `print.out`, dan `print.err` tanpa import.
 - [x] `input(prompt?)` untuk membaca stdin, prompt opsional, baris terakhir tanpa newline, dan EOF sebagai `null`.
 - [x] HTTP server `std.HttpServer(port, handler, host?)`, response string/object, bind loopback default, batas body 1 MiB, dan graceful shutdown.

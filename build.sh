@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -e
 
-VERSION="0.3.0"
+VERSION="0.4.0"
 OUT="dist/geats"
 
 if ! command -v go >/dev/null 2>&1; then

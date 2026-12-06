@@ -1,6 +1,6 @@
 # geats
 
-geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, string, regex, UUID, Base64, filesystem, json, environment variable, proses, SQLite, dan HTTP.
+geats adalah bahasa scripting general-purpose yang ringan, ditulis dengan go. geats punya variable, function, array, object, conditional, loop, input/output inti tanpa import, serta standard library untuk math, string, URL, XML, CSV, YAML, ZIP, regex, UUID, Base64, filesystem, json, environment variable, proses, SQLite, dan HTTP.
 
 ## build
 
@@ -268,9 +268,11 @@ print("hasil:", std.math.sqrt(81));
 let response = std.HttpReq("GET", "http://127.0.0.1:8080/");
 ```
 
-module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.join`, JSON melalui `std.json.encode` dan `std.json.decode`, string melalui `std.string.*`, regex melalui `std.regex.*`, UUID melalui `std.uuid.generate`, Base64 melalui `std.base64.*`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, database SQLite melalui `std.sqlite.*`, dan pengiriman email melalui `std.mail.send()`.
+module yang tersedia: `std:math`, `std:fs`, `std:path`, `std:json`, `std:string`, `std:url`, `std:xml`, `std:csv`, `std:yaml`, `std:zip`, `std:regex`, `std:uuid`, `std:base64`, `std:env`, `std:time`, `std:os`, `std:sqlite`, `std:mail`, `std:HttpReq`, `std:httpServer`, dan gabungan HTTP `std:http`. akses filesystem melalui `std.fs.*`, path melalui `std.path.*`, JSON melalui `std.json.*`, string melalui `std.string.*`, URL melalui `std.url.*`, XML/CSV/YAML/ZIP melalui module masing-masing, regex melalui `std.regex.*`, UUID melalui `std.uuid.generate`, Base64 melalui `std.base64.*`, environment melalui `std.env.get`, waktu melalui `std.time.now`, fitur proses/sistem melalui `std.os.*`, database SQLite melalui `std.sqlite.*`, dan pengiriman email melalui `std.mail.send()`.
 
 `std.uuid.generate()` menghasilkan UUID v4 acak. `std.regex.match(text, pattern)` menghasilkan boolean; `std.regex.replace(text, pattern, replacement)` mengganti semua match menggunakan Go RE2. `std.base64.encode(text)` dan `decode(text)` memakai Base64 standar RFC 4648; input decode invalid menghasilkan error.
+
+`std.url.parse(value)` memecah URL, `resolve(base, reference)` menyelesaikan relative URL, dan `queryEncode`/`queryDecode` menangani query parameters. `std.csv.parse` menghasilkan array rows; `parseObjects` memakai header pertama, sedangkan `encode` dan `encodeObjects(headers, rows)` menulis CSV. `std.yaml.parse`/`encode` mengonversi nilai Geats yang didukung. `std.xml.parse`/`encode` memakai tree node `{name, namespace, attributes, children}` dan text node `{text}`. `std.zip.create(path, entries)` membuat arsip dari file `{source, name}`; `extract(path, destination)` menolak path traversal dan symlink, serta membatasi hasil ekstrak ke 10.000 entry dan 100 MiB.
 
 `std.json.decode(text)` mengubah string JSON menjadi nilai Geats, termasuk array/object bersarang. input invalid menghasilkan error yang berisi offset byte jika tersedia:
 

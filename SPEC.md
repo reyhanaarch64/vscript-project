@@ -1,6 +1,6 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.3.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.4.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
@@ -137,6 +137,34 @@ seluruh fungsi berikut memerlukan string sebagai input dan mengembalikan error `
 - `std.uuid.generate()` tidak menerima argument dan menghasilkan UUID v4 dalam format hexadecimal lowercase canonical. byte UUID berasal dari cryptographic randomness.
 - `std.regex.match(text, pattern)` menerima dua string dan menghasilkan boolean. `std.regex.replace(text, pattern, replacement)` menerima tiga string dan mengganti semua match; replacement mendukung capture expansion `$1`, `$2`, dan seterusnya. syntax pattern mengikuti Go RE2, yang tidak mendukung lookaround atau backreference pattern. pattern invalid menghasilkan error `E5001`.
 - `std.base64.encode(text)` dan `std.base64.decode(text)` menerima satu string, memakai Base64 standar RFC 4648 dengan padding, dan mengembalikan string. decode invalid menghasilkan error `E5001`.
+
+### `std:url`
+
+- `std.url.parse(value)` menghasilkan object `scheme`, `opaque`, `host`, `hostname`, `port`, `path`, `rawQuery`, `fragment`, `query`, dan optional `username`/`password`. nilai query tunggal menjadi string; key berulang menjadi array string.
+- `std.url.resolve(base, reference)` memerlukan base URL absolute dan menghasilkan URL hasil resolusi RFC.
+- `std.url.queryEncode(object)` menerima scalar string/angka/boolean/null atau array scalar; key query diurutkan dan nilai array menjadi key berulang. `queryDecode(text)` menerima query dengan atau tanpa `?`, menghasilkan string untuk nilai tunggal dan array untuk nilai berulang.
+
+### `std:csv`
+
+- parser/encoder memakai aturan quoting CSV RFC 4180, dengan batas input/output 10 MiB, 100.000 row, dan 250.000 cell saat parsing.
+- `std.csv.parse(text)` menghasilkan array array string. `parseObjects(text)` memakai row pertama sebagai header, menolak header duplikat dan jumlah kolom row yang tidak sama.
+- `std.csv.encode(rows)` menerima array row berupa array scalar. `encodeObjects(headers, rows)` menerima array header string dan array object; semua header wajib tersedia di setiap row. nilai scalar diformat menjadi teks.
+
+### `std:yaml`
+
+- `std.yaml.parse(text)` membaca satu dokumen YAML hingga 10 MiB; `encode(value)` menghasilkan YAML maksimal 10 MiB.
+- nilai yang didukung adalah object dengan key string, array, string, number finite, boolean, dan `null`. angka menjadi `float64`; timestamp dan scalar tag khusus lain ditolak. duplicate key, key non-string, banyak dokumen, siklus alias, lebih dari 100.000 node, dan nesting di atas 100 level ditolak.
+- `std.yaml.encode(value)` juga menolak object/array cyclic, lebih dari 100.000 node, dan nesting di atas 100 level.
+
+### `std:xml`
+
+- `std.xml.parse(text)` mengembalikan element tree berurutan `{name, namespace, attributes, children}`. attributes adalah object string; nama attribute namespaced ditulis dalam bentuk `{namespace-uri}local`. element children mempertahankan urutan; text/CDATA menjadi node `{text}`. XML comments dan processing instructions diabaikan; directives/DOCTYPE ditolak.
+- `std.xml.encode(node)` menerima bentuk tree yang sama dan menghasilkan XML tanpa XML declaration. ukuran input/output maksimum 10 MiB, jumlah node maksimum 100.000, dan kedalaman maksimum 256 level.
+
+### `std:zip`
+
+- `std.zip.create(archivePath, entries)` menerima array `{source, name}`; `source` harus file biasa, `name` harus path arsip relatif yang bersih dan tidak duplikat. `extract(archivePath, destination)` mengekstrak file/directory ke destination dan tidak menimpa file yang sudah ada.
+- symlink, special file, duplicate entry, absolute path, backslash, drive path, traversal component, serta konflik file/directory ditolak. hasil ekstrak dibatasi 10.000 entry dan 100 MiB; file ZIP maksimum 128 MiB. path destination tetap dipastikan berada di dalam root ekstraksi. file yang sudah ada tidak ditimpa; jika ekstraksi gagal, file yang sempat berhasil ditulis sebelumnya dapat tetap berada di destination.
 
 ## 5. modules dan import
 
