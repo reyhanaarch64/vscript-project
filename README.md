@@ -201,7 +201,26 @@ import { greet } from "greeting";
 print(greet("geats"));
 ```
 
-`.geats_modules` dicari dari working directory saat program dijalankan. import relatif dari entry package tetap relatif terhadap file yang meng-import. package ikut cache module biasa; cyclic import ditolak. package harus disalin ke folder tersebut secara manual—download, version solving, registry, dan lockfile belum tersedia.
+### dependency Git
+
+dependency project ditulis di `module.yaml`; tidak ada command package manager terpisah. saat script meng-import dependency yang terdaftar, geats mengunduh dependency dan dependency transitifnya, lalu menyimpan commit serta hash konten di `module.lock.yaml`.
+
+```yaml
+dependencies:
+  csv:
+    git: "https://git.example.org/geats/csv.git"
+    ref: "v1.2.0"
+  utils:
+    git: "ssh://git@git.example.org/team/geats-libs.git"
+    ref: "main"
+    subdir: "packages/utils"
+```
+
+repo dependency harus punya `manifest.toml` pada root repo atau `subdir` yang ditentukan. `name` di manifest harus sama dengan nama dependency dan `entry` harus menunjuk file `.gts`. dependency transitif dapat mendeklarasikan `module.yaml` sendiri. import bare hanya bisa memakai dependency yang terdaftar; untuk package lokal yang tidak dideklarasikan, resolver tetap mencari `.geats_modules/<nama>/manifest.toml`.
+
+`module.lock.yaml` mengunci commit dan SHA-256 package tree; simpan file ini bersama source project agar eksekusi berikutnya memakai versi yang sama. cache unduhan tersimpan di `.geats_modules/.cache/` dan diabaikan Git. ref branch/tag di `module.yaml` memilih versi awal; setelah terkunci, commit dalam lockfile yang dipakai. nama dependency yang sama dengan sumber/ref/subdir berbeda menghasilkan error.
+
+sumber Git mendukung HTTPS dan SSH. HTTPS URL tidak boleh menyertakan kredensial; untuk repository privat gunakan SSH agent (`SSH_AUTH_SOCK`) dan host key yang sudah ada di `known_hosts`. submodule Git dan symlink di dalam package tidak didukung. package dibatasi 100.000 file dan 128 MiB. dependency harus berupa repository Git dengan manifest TOML; registry khusus dan pencarian versi otomatis belum tersedia.
 
 ## standard library
 

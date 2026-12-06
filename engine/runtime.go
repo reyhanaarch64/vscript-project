@@ -102,7 +102,11 @@ func projectModuleResolverFromWorkingDirectory() (ProjectModuleResolver, error) 
 	if err != nil {
 		return ProjectModuleResolver{}, fmt.Errorf("failed to get the working directory for packages: %w", err)
 	}
-	return ProjectModuleResolver{RootDir: workingDirectory}, nil
+	resolver, err := NewProjectModuleResolver(workingDirectory)
+	if err != nil {
+		return ProjectModuleResolver{}, err
+	}
+	return resolver, nil
 }
 
 func runWithResolverAndArgs(source, filename string, resolver ModuleResolver, args []string) (err error) {

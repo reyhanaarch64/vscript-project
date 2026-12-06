@@ -24,3 +24,4 @@
 - menambahkan iterasi array/object dengan snapshot deterministik dan `std.json.decode`
 - menambahkan string utilities Unicode di `std:string`, lambda dengan closure, trailing default parameter, dan `return` tanpa expression
 - membangun CLI tanpa CGO atau library native
+- menambahkan dependency Git HTTPS/SSH melalui `module.yaml`, download transitif saat import, cache, serta lock commit dan SHA-256 di `module.lock.yaml`

@@ -158,9 +158,24 @@ entry = "src/main.gts"
 
 `name` harus sama dengan nama package pada specifier; `entry` harus menunjuk file `.gts` di dalam direktori package. `version` dan `description` opsional dan belum digunakan untuk resolusi dependency. package entry dieksekusi seperti module lokal, sehingga named import, namespace import, export, nested relative import, cache, dan deteksi siklus berlaku sama. path entry yang keluar dari folder package ditolak.
 
+dependency Git project dideklarasikan di `module.yaml`:
+
+```yaml
+dependencies:
+  csv:
+    git: "https://git.example.org/geats/csv.git"
+    ref: "v1.2.0"
+  utils:
+    git: "ssh://git@git.example.org/team/geats-libs.git"
+    ref: "main"
+    subdir: "packages/utils"
+```
+
+dependency HTTPS/SSH diunduh saat package di-import. repository atau `subdir` harus berisi `manifest.toml` dengan `name` yang sama dengan dependency dan entry `.gts`. dependency transitif dideklarasikan di `module.yaml` milik package. `module.lock.yaml` mengunci commit dan SHA-256 package tree; package yang bernama sama tetapi punya sumber, ref, atau subdir berbeda ditolak. cache Git berada di `.geats_modules/.cache/`. URL HTTPS tidak boleh menyertakan kredensial; akses SSH memakai agent dan host key dari `known_hosts`. submodule Git dan symlink dalam package tidak didukung. batas package adalah 100.000 file dan 128 MiB.
+
 specifier `std:*` diproses oleh registry internal. beberapa standard module yang di-import dengan nama `std` digabung di namespace tersebut, misalnya `std.math` dan `std.fs`. nama export bentrok akan menghasilkan error.
 
-download package, registry eksternal, dependency/version resolution, lockfile, dan package manager belum tersedia. package harus disediakan manual di `.geats_modules`. `ModuleResolver` dan `RunWithResolver` merupakan extension point bagi strategi resolver lain.
+registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan eksplisit dalam `module.yaml`. package yang tidak dideklarasikan tetap bisa disediakan manual di `.geats_modules`. `ModuleResolver` dan `RunWithResolver` merupakan extension point bagi strategi resolver lain.
 
 ## 6. standard library
 
@@ -231,7 +246,7 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 
 ## 7. batasan yang belum diimplementasikan
 
-- package manager, package registry, lockfile, dan namespace import package bawaan.
+- package registry, pencarian/solusi versi otomatis, dan namespace import package bawaan.
 - built-in konversi umum (`string`, `number`, `typeOf`); kebijakan konversinya belum ditetapkan.
 - string iteration langsung; iterasi collection hanya mendukung array dan object.
 - variadic parameter, string interpolation, dan method syntax untuk string/array/object.

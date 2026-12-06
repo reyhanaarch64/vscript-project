@@ -1,4 +1,5 @@
 output/
 dist/
+.geats_modules/.cache/
 *.log
 .DS_Store

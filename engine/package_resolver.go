@@ -11,6 +11,7 @@ import (
 
 type ProjectModuleResolver struct {
 	RootDir string
+	state   *projectResolverState
 }
 
 type packageManifest struct {
@@ -39,9 +40,32 @@ func (r ProjectModuleResolver) Resolve(importerPath, specifier string) (ModuleSo
 	if err != nil {
 		return ModuleSource{}, fmt.Errorf("failed to resolve project root: %w", err)
 	}
+	state := r.state
+	if state == nil || state.root != root {
+		state, err = newProjectResolverState(root)
+		if err != nil {
+			return ModuleSource{}, err
+		}
+	}
+	dependency, declared, err := state.resolveDependency(importerPath, specifier)
+	if err != nil {
+		return ModuleSource{}, err
+	}
+	if declared {
+		source, err := os.ReadFile(dependency.Entry)
+		if err != nil {
+			return ModuleSource{}, fmt.Errorf("failed to read entry for dependency %q: %w", specifier, err)
+		}
+		return ModuleSource{
+			ID:     "git:" + specifier + "@" + dependency.Lock.Commit + ":" + dependency.Dependency.Subdir,
+			Path:   dependency.Entry,
+			Source: string(source),
+		}, nil
+	}
 	modulesDir, err := filepath.EvalSymlinks(filepath.Join(root, ".geats_modules"))
 	if err != nil {
-		return ModuleSource{}, fmt.Errorf(".geats_modules was not found in project root %q: %w", root, err)
+		return ModuleSource{}, fmt.Errorf("package %q is not declared in %s and .geats_modules was not found in project root %q: %w",
+			specifier, moduleConfigFile, root, err)
 	}
 	packageDir, err := filepath.EvalSymlinks(filepath.Join(modulesDir, filepath.FromSlash(specifier)))
 	if err != nil {

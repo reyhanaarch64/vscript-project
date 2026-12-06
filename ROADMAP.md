@@ -15,7 +15,7 @@ penanda untuk checklist: `[x]` selesai, `[~]` sebagian, `[ ]` belum dikerjakan.
 | 2. iterasi dan library data | selesai | iterasi array/object deterministik dan `std.json.decode` tersedia dan dites. |
 | 3. string dan fungsi | selesai | string utilities Unicode, function expression/closure, default parameter, dan return kosong tersedia dan dites. |
 | 4. error handling | selesai | `try`/`catch`/`throw`, `finally`, stack trace function, diagnostik callback HTTP async, dan cleanup error sudah dicakup test; async callback tetap tidak bisa ditangkap oleh script. |
-| 5. module dan package | sebagian | module dan package lokal selesai; konfigurasi project, lockfile, registry, dan downloader belum tersedia. |
+| 5. module dan package | selesai | module lokal, package lokal, deklarasi dependency Git di `module.yaml`, resolver dependency transitif, cache, dan `module.lock.yaml` tersedia. |
 | 6. standard library dan CLI | sebagian | sebagian besar API sistem serta `--help` tersedia; exit control, beberapa kebijakan, dan integrasi CLI berbasis subprocess masih tersisa. |
 | 7. tooling | sebagian | diagnostik CLI ringkas berkode dan `--help` sudah diperbarui; REPL, formatter, test runner, debugger, dan linter belum tersedia. |
 | 8. tipe data wajib dan fitur lanjutan | perencanaan | kebutuhan tipe data wajib sudah dicatat, tetapi desain final dan implementasi belum ada. |
@@ -180,7 +180,7 @@ person.name = "hana";
 - [x] tes mencakup nested try/catch, rethrow, runtime/library error, throw tak tertangani, stack trace, `finally` pada control flow, dan error handler HTTP asynchronous.
 - [x] tes memastikan cleanup SQLite dan server HTTP berjalan saat error tak tertangani; error cleanup tidak menggantikan error utama.
 
-### tahap 5: module dan project layout — selesai untuk module lokal
+### tahap 5: module dan project layout — selesai
 
 **tujuan:** memungkinkan source code dibagi ke file dan dipakai ulang.
 
@@ -193,8 +193,11 @@ person.name = "hana";
 - [x] deteksi cyclic import dan laporkan chain module.
 - [x] sediakan `ModuleResolver`/`ModuleSource` abstraction dan `RunWithResolver` agar package resolver kelak dapat ditambahkan tanpa mengubah parser/runtime.
 - [x] resolver package lokal membaca `.geats_modules/<nama>/manifest.toml`, memvalidasi entry `.gts`, dan menjalankan export melalui syntax import module yang sama.
-- [ ] desain konfigurasi project dan dependency lockfile sebelum package manager.
-- [ ] implementasikan downloader, registry, version solving, dan integrity/security policy sebagai fitur terpisah; package lokal tidak mengunduh dependency.
+- [x] deklarasikan dependency Git langsung di `module.yaml`; tidak perlu command package manager.
+- [x] unduh dependency HTTPS/SSH saat import, termasuk dependency transitif dari `module.yaml` package.
+- [x] kunci commit dan SHA-256 package tree ke `module.lock.yaml`, validasi cache, dan tolak konflik package bernama sama.
+- [x] dukung package di subdirectory monorepo; tolak Git submodule dan symlink di package.
+- registry package khusus dan pencarian/solusi versi belum tersedia; gunakan repository Git dan ref eksplisit.
 
 **batas implementasi saat ini:**
 
@@ -204,10 +207,11 @@ person.name = "hana";
 - import dievaluasi pada posisi statement dalam urutan source, bukan hoisted.
 - setiap import mengikat nilai export ke nama lokal. function export mempertahankan closure module; re-assignment variable scalar yang diekspor setelah binding tidak membuat live binding.
 - setiap `Run` membuat cache baru; module tidak di-cache lintas proses atau lintas eksekusi.
-- package specifier bare yang tidak ditemukan di `.geats_modules` hanya dapat di-resolve oleh resolver custom; belum ada package manager atau resolver download.
-- package specifier biasa seperti `"greeting"` di-resolve oleh `ProjectModuleResolver` dari `<working-directory>/.geats_modules/greeting/manifest.toml`; paket harus tersedia lokal.
+- package specifier bare yang tidak terdaftar di `module.yaml` dan tidak ditemukan di `.geats_modules` hanya dapat di-resolve oleh resolver custom.
+- dependency Git yang dideklarasikan di `module.yaml` diunduh saat di-import; commit dan hash kontennya dicatat di `module.lock.yaml`.
+- package lokal tetap dapat disimpan di `<working-directory>/.geats_modules/<nama>/manifest.toml`.
 - manifest package saat ini memerlukan `name` yang sama dengan specifier dan `entry` yang menunjuk file `.gts` di dalam folder package. `version` dan `description` hanya metadata dan tidak dipakai untuk dependency resolution.
-- download package, registry eksternal, dependency graph/versi, dan lockfile belum tersedia.
+- registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan eksplisit dalam `module.yaml`.
 
 **kriteria selesai:**
 
