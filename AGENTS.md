@@ -24,6 +24,15 @@ proyek ini tidak lagi memiliki fitur video/audio, renderer, timeline, atau depen
 - `ROADMAP.md`: status fitur dan rencana teknis, bukan spesifikasi perilaku.
 - `build.sh`: build binary tanpa CGO ke `dist/geats`.
 
+## kontrak versioning dan rilis
+
+geats mengikuti SemVer dengan aturan berikut untuk semua rilis:
+
+- patch (`0.0.x`) hanya untuk perbaikan bug, typo, security fix, optimasi kecil, atau pembaruan dokumentasi. rilis patch tidak boleh menambahkan fitur, standard library, atau tool CLI.
+- minor (`0.x.0`) untuk fitur baru, standard library baru, tool CLI baru, dan perubahan breaking selama versi masih `0.x.x`. mulai dari versi minor saat ini, naikkan angka minor dan reset patch ke `0`.
+- major (`1.0.0`) hanya jika fitur inti sudah stabil, SPEC final, dan proyek siap menjaga kompatibilitas backward. jangan naik ke `1.0.0` hanya karena akumulasi fitur atau permintaan rilis.
+- sebelum menyiapkan rilis, bandingkan perubahan terhadap versi rilis terakhir dan pilih bump terkecil yang sesuai aturan di atas. Samakan versi CLI, build script, dokumentasi versi, changelog, tag, dan binary release; jangan membuat tag yang menduplikasi versi yang sudah ada.
+
 ## perintah pengembangan
 
 jalankan dari root repository:

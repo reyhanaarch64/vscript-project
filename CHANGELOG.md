@@ -1,5 +1,11 @@
 # changelog
 
+## aturan versioning
+
+- mulai sekarang, patch `0.0.x` hanya untuk bug fix, typo, security fix, optimasi kecil, atau update dokumentasi; tidak boleh ada fitur baru.
+- minor `0.x.0` untuk fitur, standard library, dan tool CLI baru, serta perubahan breaking selama masih di `0.x.x`.
+- `1.0.0` hanya saat fitur inti stabil, SPEC final, dan proyek siap menjaga kompatibilitas backward.
+
 ## 0.7.0
 
 - menambahkan komentar blok `/* ... */` dan mempertahankannya saat formatting
