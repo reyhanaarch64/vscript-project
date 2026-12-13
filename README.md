@@ -91,6 +91,15 @@ geats serve [-d|--directory DIR] [-b|--bind ADDRESS] [-p|--port PORT] [--debug-m
 
 ## string dan function
 
+`typeOf(value)` mengembalikan tipe nilai sebagai string: `"number"`, `"string"`, `"boolean"`, `"null"`, `"array"`, `"object"`, atau `"function"`.
+
+```geats
+let value = ["geats"];
+if typeOf(value) == "array" {
+    print("value adalah array");
+}
+```
+
 string helpers tersedia melalui `std:string`:
 
 ```geats

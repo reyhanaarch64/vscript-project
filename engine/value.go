@@ -41,6 +41,32 @@ func arrayValues(value interface{}) ([]interface{}, bool) {
 	}
 }
 
+func typeOfBuiltin(args []interface{}) (interface{}, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("typeOf(value) requires exactly 1 argument")
+	}
+	switch args[0].(type) {
+	case nil:
+		return "null", nil
+	case bool:
+		return "boolean", nil
+	case float64, float32, int, int64:
+		return "number", nil
+	case string:
+		return "string", nil
+	case *geatsArray, []interface{}:
+		return "array", nil
+	case map[string]interface{}:
+		return "object", nil
+	case *Function, func([]interface{}) (interface{}, error), printStream:
+		return "function", nil
+	case *httpServerValue, *sqliteDBValue, *sqliteTxValue:
+		return "object", nil
+	default:
+		return nil, fmt.Errorf("typeOf() does not support value of type %T", args[0])
+	}
+}
+
 type Env struct {
 	mu        sync.RWMutex
 	values    map[string]interface{}

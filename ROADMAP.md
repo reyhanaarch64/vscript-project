@@ -138,7 +138,7 @@ person.name = "hana";
 - [x] tetapkan iterasi sebagai snapshot dangkal yang dibuat setelah ekspresi iterable dievaluasi sekali.
 - [x] tambahkan `std.json.decode(text)` untuk nested array/object/number/string/boolean/null.
 - [x] pastikan angka hasil JSON menjadi number runtime dan error syntax menyertakan byte offset jika tersedia.
-- konversi umum (`string`, `number`, `typeOf`) ditunda sampai kebijakan konversi disepakati; tidak diperlukan untuk kriteria selesai tahap ini.
+- konversi umum `string` dan `number` masih ditunda sampai kebijakan konversi disepakati; `typeOf(value)` ditambahkan kemudian sebagai builtin global di rilis 0.8.0.
 
 **kriteria selesai:**
 

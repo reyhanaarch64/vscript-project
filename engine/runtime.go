@@ -336,6 +336,7 @@ func newProgramEnv(filename string, runtime *moduleRuntime) *Env {
 	env.Define("print", printStream{stdout: runtime.stdout, stderrOutput: runtime.stderr, mu: &runtime.outputMu})
 	env.Define("input", inputBuiltin(runtime))
 	env.Define("exit", exitBuiltin)
+	env.Define("typeOf", typeOfBuiltin)
 	if runtime.testMode {
 		env.Define("assert", assertBuiltin)
 	}

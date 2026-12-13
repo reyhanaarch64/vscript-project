@@ -11,7 +11,7 @@ import (
 	"geats/engine"
 )
 
-var version = "0.7.0"
+var version = "0.8.0"
 
 type serveOptions struct {
 	directory string

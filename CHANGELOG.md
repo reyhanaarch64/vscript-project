@@ -1,5 +1,9 @@
 # changelog
 
+## 0.8.0
+
+- menambahkan builtin global `typeOf(value)` untuk memeriksa tipe nilai Geats
+
 ## aturan versioning
 
 - mulai sekarang, patch `0.0.x` hanya untuk bug fix, typo, security fix, optimasi kecil, atau update dokumentasi; tidak boleh ada fitur baru.

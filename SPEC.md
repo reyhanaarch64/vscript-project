@@ -1,6 +1,6 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.7.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.8.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
@@ -87,6 +87,8 @@ function greet(person) {
 ## 4. expression dan nilai
 
 tipe nilai: number, string, boolean, `null`, array, object, dan function.
+
+`typeOf(value)` mengembalikan nama tipe sebagai string: `"number"`, `"string"`, `"boolean"`, `"null"`, `"array"`, `"object"`, atau `"function"`. server/database handles dikategorikan sebagai `"object"`. function menerima tepat satu argument.
 
 operator dari precedence terendah ke tertinggi:
 
@@ -315,7 +317,7 @@ handler menerima object request berisi `method`, `path`, `rawQuery`, `query`, `h
 ## 7. batasan yang belum diimplementasikan
 
 - package registry, pencarian/solusi versi otomatis, dan namespace import package bawaan.
-- built-in konversi umum (`string`, `number`, `typeOf`); kebijakan konversinya belum ditetapkan.
+- built-in konversi umum (`string`, `number`); kebijakan konversinya belum ditetapkan.
 - string iteration langsung; iterasi collection hanya mendukung array dan object.
 - variadic parameter dan method syntax untuk string/array/object.
 - block scope lexical, class, exception handling, static type system, dan concurrency syntax.

@@ -51,6 +51,37 @@ func TestExitBuiltinRejectsInvalidStatus(t *testing.T) {
 	}
 }
 
+func TestTypeOfBuiltinReportsGeatsValueTypes(t *testing.T) {
+	source := `
+function greet(name) { return name; }
+let values = [
+    typeOf(null),
+    typeOf(true),
+    typeOf(42),
+    typeOf("geats"),
+    typeOf([1, 2]),
+    typeOf({"name": "geats"}),
+    typeOf(greet),
+    typeOf(print),
+    typeOf(print.out)
+];
+if values != ["null", "boolean", "number", "string", "array", "object", "function", "function", "function"] {
+    throw "typeOf returned unexpected type names";
+}
+`
+	if err := Run(source, "type-of.gts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTypeOfBuiltinRequiresExactlyOneArgument(t *testing.T) {
+	for _, args := range [][]interface{}{{}, {"a", "b"}} {
+		if _, err := typeOfBuiltin(args); err == nil {
+			t.Errorf("typeOf(%v) should require exactly one argument", args)
+		}
+	}
+}
+
 func TestRunGeneralPurposeProgram(t *testing.T) {
 	output := filepath.Join(t.TempDir(), "result.json")
 	source := fmt.Sprintf(`
