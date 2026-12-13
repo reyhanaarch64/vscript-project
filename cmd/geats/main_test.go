@@ -219,7 +219,7 @@ func TestHelpIsInEnglish(t *testing.T) {
 	if code := run([]string{"--help"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("got exit code %d, want 0; stderr: %s", code, stderr.String())
 	}
-	for _, expected := range []string{"Usage:", "geats <file.gts>", "-e <code>", "--check|-c", "geats serve", "--debug-mode", "--help", "--version"} {
+	for _, expected := range []string{"Usage:", "geats <file.gts>", "-e <code>", "--check|-c", "geats serve", "--debug-mode", "--help", "--version", "geats -u"} {
 		if !strings.Contains(stdout.String(), expected) {
 			t.Errorf("help output does not contain %q:\n%s", expected, stdout.String())
 		}

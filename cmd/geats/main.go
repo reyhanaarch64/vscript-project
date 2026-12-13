@@ -11,7 +11,7 @@ import (
 	"geats/engine"
 )
 
-var version = "0.8.0"
+var version = "0.9.0"
 
 type serveOptions struct {
 	directory string
@@ -35,6 +35,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 0
 	case "--version", "-v":
 		fmt.Fprintf(stdout, "geats %s\n", version)
+		return 0
+	case "-u", "--update":
+		if len(args) != 1 {
+			printTextError(stderr, "error E0001: -u does not accept additional arguments")
+			return 2
+		}
+		if err := updateGeats(os.Stdin, stdout); err != nil {
+			printTextError(stderr, "error E0001: "+err.Error())
+			return 1
+		}
 		return 0
 	case "-e", "--eval":
 		return runEval(args[1:], stderr)
@@ -231,6 +241,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  geats serve [-d|--directory DIR] [-b|--bind ADDRESS] [-p|--port PORT] [--debug-mode]")
 	fmt.Fprintln(w, "  geats --help")
 	fmt.Fprintln(w, "  geats --version")
+	fmt.Fprintln(w, "  geats -u|--update")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Run, test, format, lint, trace, or serve files with Geats.")
 	fmt.Fprintln(w, "Script arguments are available through std.os.args().")

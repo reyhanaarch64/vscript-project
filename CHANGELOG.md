@@ -1,5 +1,9 @@
 # changelog
 
+## 0.9.0
+
+- menambahkan `geats -u`/`--update` untuk mengecek GitHub Releases dan meng-update binary setelah konfirmasi
+
 ## 0.8.0
 
 - menambahkan builtin global `typeOf(value)` untuk memeriksa tipe nilai Geats
