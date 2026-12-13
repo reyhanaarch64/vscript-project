@@ -1,5 +1,9 @@
 # changelog
 
+## 0.10.0
+
+- menghapus opsi CLI `geats -u`/`--update`; pasang atau perbarui binary dengan menjalankan ulang installer resmi dari website
+
 ## 0.9.0
 
 - menambahkan `geats -u`/`--update` untuk mengecek GitHub Releases dan meng-update binary setelah konfirmasi

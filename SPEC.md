@@ -1,6 +1,6 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.9.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.10.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
@@ -13,7 +13,6 @@ dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.9.0.
 - runtime menyediakan variable `__file` berisi filename source yang sedang dieksekusi.
 - `geats --help` dan `geats -h` menampilkan panduan CLI dalam bahasa inggris.
 - `geats --version` menampilkan versi CLI.
-- `geats -u`/`--update` memeriksa stable release terbaru langsung dari GitHub `reyhanaarch64/geats-lang`. Jika versi yang terpasang terbaru atau lebih baru, updater tidak mengunduh apa pun. Jika versi baru tersedia, updater meminta konfirmasi `[y/N]`; hanya jawaban `y` atau `yes` yang melanjutkan. Setelah konfirmasi, updater mengunduh arsip untuk OS/arsitektur yang didukung, memverifikasi SHA-256 memakai `SHA256SUMS`, lalu mencoba mengganti executable aktif secara atomik. updater tidak memakai `sudo`; jika penggantian gagal, binary terverifikasi disimpan untuk pemasangan manual. Linux amd64/arm64/386, macOS amd64/arm64, dan Windows amd64/arm64 didukung.
 - `geats serve` meng-host file statis dari directory saat ini. `--directory`/`-d`, `--bind`/`-b`, dan `--port`/`-p` memilih folder, alamat bind, dan port; `--debug-mode` mengaktifkan instrumentasi browser tanpa alias pendek. default-nya `.`, `127.0.0.1`, dan `8080`. port `0` memilih port ephemeral.
 - server mengutamakan `index.html` untuk directory dan menampilkan directory listing jika tidak ada; file yang tidak ditemukan mengembalikan 404. server menerima GET dan HEAD sesuai perilaku `net/http.FileServer`.
 - `geats serve` mencetak alamat startup dan setiap request ke stdout. dalam debug mode, HTML mendapat instrumentasi error JavaScript, `console.log`/`warn`/`error`, dan fetch/XHR; log console sukses masuk stdout, sedangkan error JavaScript dan jaringan masuk stderr. instrumentasi menghilangkan query string dan tidak membaca body/header request; mode ini opt-in.

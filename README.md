@@ -12,6 +12,16 @@ butuh go 1.23 atau lebih baru.
 
 binary dibuat di `dist/geats`. geats tidak membutuhkan ffmpeg, freetype, clang, atau dependency native.
 
+## instalasi
+
+untuk memasang atau memperbarui binary resmi:
+
+```sh
+curl -fsSL https://geats-lang.vercel.app/install.sh | sh
+```
+
+jalankan ulang installer ini untuk memasang versi terbaru ke `~/.local/bin` (atau `$PREFIX/bin` di Termux).
+
 ## jalankan program
 
 ```sh
@@ -75,7 +85,6 @@ geats lint [file-or-directory]...
 geats test [file-or-directory]...
 geats trace <file.gts> [args...]
 geats serve [-d|--directory DIR] [-b|--bind ADDRESS] [-p|--port PORT] [--debug-mode]
-geats -u
 ```
 
 `repl` mempertahankan variable, function, dan cache module antar input; blok multi-line didukung. error pada satu input tidak mengakhiri sesi. gunakan `:help` atau `:quit`.
@@ -85,8 +94,6 @@ geats -u
 `lint` memeriksa deklarasi tak terpakai, shadowing, dan jumlah argumen untuk function/builtin yang diketahui. warning menghasilkan exit status 1. `test` mencari `*_test.gts` atau `test_*.gts` di direktori yang diberikan (default `.`), menjalankan tiap file di process terpisah, dan melaporkan pass/fail. `assert(condition, message?)` hanya tersedia selama test berjalan.
 
 `trace` menjalankan script seperti biasa dan menulis lokasi setiap statement yang dieksekusi ke stderr.
-
-`geats -u` atau `geats --update` mengecek stable release terbaru langsung dari GitHub, bukan dari website dokumentasi. Kalau ada versi lebih baru, CLI meminta konfirmasi sebelum mengunduh. Setelah disetujui, arsip release diverifikasi dengan SHA-256 lalu executable aktif diganti. updater tidak meminta `sudo`; jika file tidak bisa diganti atau OS/arsitektur belum didukung, ikuti instruksi pemasangan manual yang ditampilkan.
 
 `serve` meng-host file statis dari direktori saat ini dan mencetak log startup serta request ke stdout. default-nya bind ke `127.0.0.1` pada port `8080`; gunakan `--bind 0.0.0.0` jika ingin menerima koneksi dari perangkat lain. direktori berisi `index.html` akan menyajikan file itu, sedangkan direktori tanpa index menampilkan listing. opsi `--debug-mode` meng-inject instrumentasi browser ke HTML untuk log `console`, JavaScript errors, dan request fetch/XHR; log console masuk stdout, sedangkan error JavaScript/jaringan masuk stderr. instrumentasi tidak mengirim query string, body, atau header request.
 
