@@ -1,6 +1,9 @@
 package engine
 
-import "path/filepath"
+import (
+	"fmt"
+	"path/filepath"
+)
 
 func pathModule() map[string]interface{} {
 	return map[string]interface{}{
@@ -13,6 +16,16 @@ func pathModule() map[string]interface{} {
 				return ".", nil
 			}
 			return filepath.Join(parts...), nil
+		},
+		"basename": func(args []interface{}) (interface{}, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("std.path.basename(path) requires exactly 1 argument")
+			}
+			path, ok := args[0].(string)
+			if !ok {
+				return nil, fmt.Errorf("std.path.basename() argument must be a string")
+			}
+			return filepath.Base(path), nil
 		},
 	}
 }

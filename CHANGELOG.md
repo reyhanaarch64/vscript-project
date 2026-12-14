@@ -1,5 +1,9 @@
 # changelog
 
+## 0.11.0
+
+- menambahkan `std.path.basename(path)` untuk mengambil nama file/directory terakhir dari path
+
 ## 0.10.0
 
 - menghapus opsi CLI `geats -u`/`--update`; pasang atau perbarui binary dengan menjalankan ulang installer resmi dari website

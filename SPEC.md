@@ -1,6 +1,6 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.10.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.11.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
@@ -251,7 +251,7 @@ registry eksternal dan pencarian/solusi versi belum tersedia; ref Git ditentukan
 
 ### `std:path`, `std:json`, `std:env`, `std:time`
 
-- `std.path.join(...)` menggabungkan path sesuai aturan OS host.
+- `std.path.join(...)` menggabungkan path sesuai aturan OS host; `std.path.basename(path)` mengembalikan komponen terakhir path sesuai aturan OS host. trailing separator diabaikan, path kosong menghasilkan `"."`, dan path root tetap menghasilkan separator root.
 - `std.json.encode(value)` mengembalikan JSON string.
 - `std.json.decode(text)` menerima tepat satu string JSON dan menghasilkan nilai Geats yang sesuai. JSON array menjadi array Geats; object menjadi object; number menjadi number runtime (`float64`); string, boolean, dan `null` dipertahankan. Nilai bersarang juga dikonversi secara rekursif.
 - input JSON invalid atau argumen dengan tipe/jumlah salah menghasilkan error standard library (`E5001`), bukan `null`. error syntax JSON menyertakan byte offset dari decoder jika tersedia.
