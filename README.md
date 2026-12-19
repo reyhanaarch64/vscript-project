@@ -93,6 +93,7 @@ geats fmt [--check] <file-or-directory>...
 geats lint [file-or-directory]...
 geats test [file-or-directory]...
 geats trace <file.gts> [args...]
+geats start [-- args...]
 geats serve [-d|--directory DIR] [-b|--bind ADDRESS] [-p|--port PORT] [--debug-mode]
 ```
 
@@ -103,6 +104,14 @@ geats serve [-d|--directory DIR] [-b|--bind ADDRESS] [-p|--port PORT] [--debug-m
 `lint` memeriksa deklarasi tak terpakai, shadowing, dan jumlah argumen untuk function/builtin yang diketahui. warning menghasilkan exit status 1. `test` mencari `*_test.gts` atau `test_*.gts` di direktori yang diberikan (default `.`), menjalankan tiap file di process terpisah, dan melaporkan pass/fail. `assert(condition, message?)` hanya tersedia selama test berjalan.
 
 `trace` menjalankan script seperti biasa dan menulis lokasi setiap statement yang dieksekusi ke stderr.
+
+`start` menjalankan entry project dari `geats.yaml` di working directory saat ini. manifest minimal:
+
+```yaml
+entry: src/main.gts
+```
+
+argumen program harus mengikuti `--`, misalnya `geats start -- --verbose`. command berhenti dengan error jika manifest atau entry tidak valid.
 
 `serve` meng-host file statis dari direktori saat ini dan mencetak log startup serta request ke stdout. default-nya bind ke `127.0.0.1` pada port `8080`; gunakan `--bind 0.0.0.0` jika ingin menerima koneksi dari perangkat lain. direktori berisi `index.html` akan menyajikan file itu, sedangkan direktori tanpa index menampilkan listing. opsi `--debug-mode` meng-inject instrumentasi browser ke HTML untuk log `console`, JavaScript errors, dan request fetch/XHR; log console masuk stdout, sedangkan error JavaScript/jaringan masuk stderr. instrumentasi tidak mengirim query string, body, atau header request.
 

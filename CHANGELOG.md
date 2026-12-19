@@ -1,5 +1,9 @@
 # changelog
 
+## 0.12.0
+
+- menambahkan `geats start` untuk menjalankan entry project yang didefinisikan di `geats.yaml`
+
 ## 0.11.0
 
 - menambahkan `std.path.basename(path)` untuk mengambil nama file/directory terakhir dari path

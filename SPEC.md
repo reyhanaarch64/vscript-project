@@ -1,12 +1,14 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.11.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.12.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
 - source geats menggunakan ekstensi `.gts`.
 - baris pertama source boleh memakai shebang `#!...`; lexer mengabaikan isinya sampai akhir baris, termasuk jika file dijalankan langsung oleh OS dengan interpreter yang sesuai.
 - CLI menjalankan program dengan `geats file.gts` atau `geats run file.gts`.
+- `geats start [-- args...]` membaca `geats.yaml` di working directory saat ini dan menjalankan file `.gts` dari field `entry`. field tersebut wajib, relatif terhadap project, serta harus menunjuk file regular yang tetap berada di dalam project setelah resolusi symlink. YAML harus berisi satu document dan tidak boleh memiliki field yang tidak dikenal. argumen program harus mengikuti `--`. command tidak mencari manifest di parent directory; error CLI memakai kode `E0001` dan status non-zero.
+- manifest project minimal berbentuk `entry: src/main.gts`; field lain saat ini ditolak.
 - `geats -e <code> [args...]` menjalankan kode inline; argument setelah code diteruskan ke `std.os.args()`.
 - `geats --check`/`-c` hanya parse syntax tanpa mengeksekusi source atau me-resolve import. input dapat berupa file/pola; tanpa path hanya file `.gts` di working directory langsung yang diperiksa. `-r` menyertakan subdirectory. error mempertahankan kode dan lokasi source, dan status proses non-zero jika ada file invalid.
 - argumen setelah file source diteruskan ke `std.os.args()`.

@@ -245,6 +245,7 @@ person.name = "hana";
 **pekerjaan:**
 
 - [x] argumen program tersedia melalui `std.os.args()` dan filename source melalui `__file`.
+- [x] `geats start` menjalankan entry project dari `geats.yaml` dengan validasi manifest/path dan penerusan argumen.
 - [x] `geats --help` dan `geats -h` menampilkan panduan bahasa inggris; diagnostic CLI memakai kode error dan warna merah di terminal interaktif.
 - [x] implementasikan `exit(code)` dengan validasi status, eksekusi `finally`, cleanup resource, dan propagation status CLI.
 - [x] kembalikan error filesystem selain `os.ErrNotExist` dari `exists`, `isFile`, dan `isDir`.

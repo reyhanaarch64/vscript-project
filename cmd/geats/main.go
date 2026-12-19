@@ -11,7 +11,7 @@ import (
 	"geats/engine"
 )
 
-var version = "0.11.0"
+var version = "0.12.0"
 
 type serveOptions struct {
 	directory string
@@ -52,6 +52,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runTrace(args[1:], stderr)
 	case "serve":
 		return runServe(args[1:], stdout, stderr)
+	case "start":
+		return runStart(args[1:], stdout, stderr)
 	case "__test-file":
 		return runSingleTest(args[1:], stderr)
 	}
@@ -228,10 +230,11 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  geats lint [file-or-directory]...")
 	fmt.Fprintln(w, "  geats test [file-or-directory]...")
 	fmt.Fprintln(w, "  geats trace <file.gts> [args...]")
+	fmt.Fprintln(w, "  geats start [-- args...]")
 	fmt.Fprintln(w, "  geats serve [-d|--directory DIR] [-b|--bind ADDRESS] [-p|--port PORT] [--debug-mode]")
 	fmt.Fprintln(w, "  geats --help")
 	fmt.Fprintln(w, "  geats --version")
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, "Run, test, format, lint, trace, or serve files with Geats.")
+	fmt.Fprintln(w, "Run scripts or projects, test, format, lint, trace, or serve files with Geats.")
 	fmt.Fprintln(w, "Script arguments are available through std.os.args().")
 }

@@ -69,7 +69,7 @@ func httpReqBuiltin(a []interface{}) (interface{}, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "geats/0.11.0")
+	req.Header.Set("User-Agent", "geats/0.12.0")
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
