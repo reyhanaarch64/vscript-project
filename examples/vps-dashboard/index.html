@@ -222,7 +222,7 @@
       <header class="topbar">
         <div class="breadcrumb">SERVERS <span aria-hidden="true">/</span> <strong>OVERVIEW</strong></div>
         <div class="top-actions">
-          <span class="local-badge"><span class="dot"></span>local only</span>
+          <span class="local-badge"><span class="dot"></span>all interfaces</span>
           <span class="refresh-time" id="updated-at">waiting for first update</span>
         </div>
       </header>
@@ -299,7 +299,7 @@
 
       <div class="note">
         <span class="material-symbols-rounded" aria-hidden="true">lock</span>
-        <p>This sample is read-only and binds to <code>127.0.0.1</code>. Keep it local or reach it through an SSH tunnel; do not expose it directly to the public internet.</p>
+        <p>This sample is read-only and binds to <code>0.0.0.0:8080</code>. It has no authentication; restrict port access with your firewall because anyone who can connect can view host and resource metrics.</p>
       </div>
       <footer class="footer">NORTHSTAR · POWERED BY GEATS · READ-ONLY VPS MONITOR</footer>
     </main>

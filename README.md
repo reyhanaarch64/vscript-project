@@ -79,7 +79,7 @@ cd examples/vps-dashboard
 geats server.gts
 ```
 
-buka `http://127.0.0.1:8080`. dashboard menampilkan load average, memory, storage, uptime, dan info host. server hanya bind ke loopback; untuk VPS remote gunakan SSH tunnel. detail ada di [`examples/vps-dashboard/README.md`](examples/vps-dashboard/README.md).
+buka `http://<ip-publik-vps>:8080`. dashboard menampilkan load average, memory, storage, uptime, dan info host. server bind ke `0.0.0.0:8080`; atur firewall agar port 8080 hanya bisa diakses dari IP lu karena endpoint belum memakai autentikasi. detail ada di [`examples/vps-dashboard/README.md`](examples/vps-dashboard/README.md).
 
 ## tooling
 

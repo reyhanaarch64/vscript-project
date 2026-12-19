@@ -84,6 +84,6 @@ function handle(request) {
     };
 }
 
-let server = std.HttpServer(8080, handle);
+let server = std.HttpServer(8080, handle, "0.0.0.0");
 print("Geats VPS dashboard listening at http://" + server.address + ":8080");
 print("Read-only metrics are available at /api/status");
