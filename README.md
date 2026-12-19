@@ -72,6 +72,15 @@ sh examples/mcp_http.curl.sh
 
 contoh ini menangani `initialize`, `ping`, `tools/list`, dan `tools/call` untuk tool `hello`; ini contoh minimal untuk tes lokal, bukan implementasi penuh semua opsi MCP Streamable HTTP.
 
+contoh aplikasi web lain adalah dashboard VPS read-only dengan backend Geats dan frontend HTML/CSS/JavaScript. jalankan dari directory project:
+
+```sh
+cd examples/vps-dashboard
+geats server.gts
+```
+
+buka `http://127.0.0.1:8080`. dashboard menampilkan load average, memory, storage, uptime, dan info host. server hanya bind ke loopback; untuk VPS remote gunakan SSH tunnel. detail ada di [`examples/vps-dashboard/README.md`](examples/vps-dashboard/README.md).
+
 ## tooling
 
 ```sh

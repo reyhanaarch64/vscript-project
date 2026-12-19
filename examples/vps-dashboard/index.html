@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b1018">
+  <title>Northstar · VPS overview</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0,0&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1018;
+      --panel: #111925;
+      --panel-raised: #151f2d;
+      --line: #202c3b;
+      --text: #e8eef6;
+      --muted: #8d9bad;
+      --soft: #64758a;
+      --blue: #70a7ff;
+      --cyan: #66d9e8;
+      --green: #63d7a1;
+      --amber: #ffca76;
+      --red: #ff7b82;
+      --mono: "DM Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+      --sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-width: 320px;
+      margin: 0;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 75% -20%, rgba(80, 135, 220, .13), transparent 40rem),
+        var(--bg);
+      font: 15px/1.5 var(--sans);
+    }
+    button { font: inherit; }
+    .app { display: grid; min-height: 100vh; grid-template-columns: 248px minmax(0, 1fr); }
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      padding: 28px 18px 20px;
+      border-right: 1px solid var(--line);
+      background: rgba(14, 21, 31, .88);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 38px; }
+    .brand-mark {
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border: 1px solid rgba(112, 167, 255, .35);
+      border-radius: 12px;
+      color: var(--blue);
+      background: rgba(112, 167, 255, .1);
+    }
+    .brand-mark .material-symbols-rounded { font-size: 21px; }
+    .brand-name { font-size: 16px; font-weight: 700; letter-spacing: -.03em; }
+    .brand-caption { display: block; color: var(--soft); font: 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; }
+    .nav-label { padding: 0 10px; color: var(--soft); font: 10px var(--mono); letter-spacing: .13em; text-transform: uppercase; }
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      min-height: 42px;
+      margin-top: 7px;
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .nav-link.active { border-color: rgba(112, 167, 255, .16); color: #b7d2ff; background: rgba(112, 167, 255, .08); }
+    .nav-link .material-symbols-rounded { font-size: 19px; }
+    .sidebar-bottom { margin-top: auto; padding: 15px 10px 0; border-top: 1px solid var(--line); }
+    .scope-label { color: var(--muted); font-size: 12px; }
+    .scope-note { margin: 5px 0 0; color: var(--soft); font-size: 11px; }
+    .main { min-width: 0; padding: 30px clamp(20px, 4vw, 58px) 46px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 36px; }
+    .breadcrumb { color: var(--soft); font: 11px var(--mono); }
+    .breadcrumb strong { color: var(--muted); font-weight: 400; }
+    .top-actions { display: flex; align-items: center; gap: 12px; }
+    .local-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 10px;
+      border: 1px solid rgba(99, 215, 161, .2);
+      border-radius: 999px;
+      color: #9ceac4;
+      background: rgba(99, 215, 161, .06);
+      font: 10px var(--mono);
+      letter-spacing: .05em;
+      text-transform: uppercase;
+    }
+    .local-badge .dot, .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px rgba(99, 215, 161, .55); }
+    .refresh-time { color: var(--soft); font: 10px var(--mono); }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 18px; margin-bottom: 27px; }
+    .eyebrow { color: var(--blue); font: 10px var(--mono); letter-spacing: .15em; text-transform: uppercase; }
+    h1 { margin: 7px 0 7px; font-size: clamp(29px, 4vw, 40px); line-height: 1.08; letter-spacing: -.05em; }
+    .subtitle { margin: 0; color: var(--muted); font-size: 13px; }
+    .refresh-button {
+      display: inline-flex;
+      min-height: 39px;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 8px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      color: var(--text);
+      background: var(--panel);
+      cursor: pointer;
+    }
+    .refresh-button:hover { border-color: #3b536e; background: var(--panel-raised); }
+    .refresh-button .material-symbols-rounded { color: var(--blue); font-size: 17px; }
+    .refresh-button:disabled { opacity: .6; cursor: wait; }
+    .server-card {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      margin-bottom: 16px;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: linear-gradient(110deg, rgba(20, 33, 48, .96), rgba(17, 25, 37, .88));
+    }
+    .server-title { display: flex; align-items: center; gap: 11px; }
+    .server-icon { display: grid; width: 38px; height: 38px; place-items: center; border-radius: 10px; color: var(--cyan); background: rgba(102, 217, 232, .09); }
+    .server-icon .material-symbols-rounded { font-size: 21px; }
+    .server-host { font-size: 15px; font-weight: 600; }
+    .server-meta { margin-top: 2px; color: var(--soft); font: 10px var(--mono); }
+    .server-state { display: inline-flex; align-items: center; gap: 8px; color: #a3eecb; font-size: 12px; }
+    .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
+    .metric-card {
+      min-height: 170px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: rgba(17, 25, 37, .88);
+    }
+    .metric-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .metric-label { color: var(--muted); font-size: 11px; }
+    .metric-icon { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 8px; color: var(--blue); background: rgba(112, 167, 255, .08); }
+    .metric-icon .material-symbols-rounded { font-size: 18px; }
+    .metric-value { margin-top: 21px; color: var(--text); font: 500 clamp(20px, 2.2vw, 27px) var(--mono); letter-spacing: -.06em; white-space: nowrap; }
+    .metric-detail { min-height: 18px; margin-top: 7px; color: var(--soft); font: 10px var(--mono); }
+    .progress { height: 4px; margin-top: 12px; overflow: hidden; border-radius: 10px; background: #243041; }
+    .progress > span { display: block; width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--blue), var(--cyan)); transition: width .4s ease; }
+    .progress.green > span { background: linear-gradient(90deg, #39b98d, #8ee8bd); }
+    .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 31px 0 13px; }
+    h2 { margin: 0; font-size: 16px; letter-spacing: -.02em; }
+    .section-heading span { color: var(--soft); font: 10px var(--mono); }
+    .details-grid { display: grid; grid-template-columns: 1.25fr .75fr; gap: 13px; }
+    .detail-card { min-width: 0; padding: 17px; border: 1px solid var(--line); border-radius: 11px; background: rgba(17, 25, 37, .88); }
+    .detail-title { display: flex; align-items: center; gap: 9px; margin-bottom: 15px; font-size: 12px; font-weight: 600; }
+    .detail-title .material-symbols-rounded { color: var(--blue); font-size: 18px; }
+    .load-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .load-item { padding: 12px; border: 1px solid rgba(141, 155, 173, .1); border-radius: 8px; background: rgba(255, 255, 255, .015); }
+    .load-period { color: var(--soft); font: 9px var(--mono); text-transform: uppercase; }
+    .load-value { margin-top: 7px; font: 15px var(--mono); }
+    .info-list { display: grid; gap: 11px; }
+    .info-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 11px; }
+    .info-row strong { color: var(--text); font: 10px var(--mono); text-align: right; overflow-wrap: anywhere; }
+    .note {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      margin-top: 14px;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 202, 118, .14);
+      border-radius: 9px;
+      color: #b8a985;
+      background: rgba(255, 202, 118, .04);
+      font-size: 11px;
+    }
+    .note .material-symbols-rounded { flex: 0 0 auto; color: var(--amber); font-size: 17px; }
+    .note p { margin: 0; }
+    .error-text { color: var(--red) !important; font: 10px var(--mono) !important; white-space: normal; }
+    .footer { margin-top: 23px; color: var(--soft); font: 9px var(--mono); text-align: center; }
+    @media (max-width: 1100px) { .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 760px) {
+      .app { grid-template-columns: 1fr; }
+      .sidebar { display: none; }
+      .main { padding: 22px 18px 35px; }
+      .topbar { margin-bottom: 29px; }
+      .details-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 460px) {
+      .topbar { align-items: flex-start; }
+      .top-actions { align-items: flex-end; flex-direction: column; gap: 6px; }
+      .intro { align-items: flex-start; flex-direction: column; }
+      .metric-grid { gap: 9px; }
+      .metric-card { min-height: 155px; padding: 13px; }
+      .metric-value { font-size: 19px; }
+      .server-card { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark"><span class="material-symbols-rounded" aria-hidden="true">radar</span></div>
+        <div><div class="brand-name">northstar</div><span class="brand-caption">geats server tools</span></div>
+      </div>
+      <div class="nav-label">workspace</div>
+      <a class="nav-link active" href="#overview"><span class="material-symbols-rounded" aria-hidden="true">dashboard</span>Overview</a>
+      <a class="nav-link" href="#resources"><span class="material-symbols-rounded" aria-hidden="true">monitoring</span>Resources</a>
+      <a class="nav-link" href="#system"><span class="material-symbols-rounded" aria-hidden="true">dns</span>System info</a>
+      <div class="sidebar-bottom">
+        <div class="scope-label">Read-only monitor</div>
+        <p class="scope-note">No service controls or shell commands are exposed in the browser.</p>
+      </div>
+    </aside>
+
+    <main class="main" id="overview">
+      <header class="topbar">
+        <div class="breadcrumb">SERVERS <span aria-hidden="true">/</span> <strong>OVERVIEW</strong></div>
+        <div class="top-actions">
+          <span class="local-badge"><span class="dot"></span>local only</span>
+          <span class="refresh-time" id="updated-at">waiting for first update</span>
+        </div>
+      </header>
+
+      <section class="intro">
+        <div>
+          <div class="eyebrow">infrastructure / overview</div>
+          <h1>Server overview</h1>
+          <p class="subtitle">A quiet look at your VPS health and resource usage.</p>
+        </div>
+        <button class="refresh-button" id="refresh" type="button">
+          <span class="material-symbols-rounded" aria-hidden="true">refresh</span>
+          Refresh
+        </button>
+      </section>
+
+      <section class="server-card" aria-label="server status">
+        <div class="server-title">
+          <div class="server-icon"><span class="material-symbols-rounded" aria-hidden="true">dns</span></div>
+          <div>
+            <div class="server-host" id="hostname">Connecting to server…</div>
+            <div class="server-meta" id="platform">collecting system information</div>
+          </div>
+        </div>
+        <div class="server-state"><span class="status-dot" id="status-dot"></span><span id="status-label">checking</span></div>
+      </section>
+
+      <section class="metric-grid" id="resources" aria-label="system resource metrics">
+        <article class="metric-card">
+          <div class="metric-head"><span class="metric-label">Load average</span><span class="metric-icon"><span class="material-symbols-rounded" aria-hidden="true">speed</span></span></div>
+          <div class="metric-value" id="load-one">—</div>
+          <div class="metric-detail" id="load-detail">1 / 5 / 15 minute averages</div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-head"><span class="metric-label">Memory used</span><span class="metric-icon"><span class="material-symbols-rounded" aria-hidden="true">memory</span></span></div>
+          <div class="metric-value" id="memory-value">—</div>
+          <div class="metric-detail" id="memory-detail">waiting for memory stats</div>
+          <div class="progress"><span id="memory-progress"></span></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-head"><span class="metric-label">Root storage</span><span class="metric-icon"><span class="material-symbols-rounded" aria-hidden="true">database</span></span></div>
+          <div class="metric-value" id="disk-value">—</div>
+          <div class="metric-detail" id="disk-detail">waiting for disk stats</div>
+          <div class="progress green"><span id="disk-progress"></span></div>
+        </article>
+        <article class="metric-card">
+          <div class="metric-head"><span class="metric-label">Uptime</span><span class="metric-icon"><span class="material-symbols-rounded" aria-hidden="true">schedule</span></span></div>
+          <div class="metric-value" id="uptime-value">—</div>
+          <div class="metric-detail">time since last boot</div>
+        </article>
+      </section>
+
+      <section id="system">
+        <div class="section-heading"><h2>System details</h2><span>REFRESHES EVERY 5 SECONDS</span></div>
+        <div class="details-grid">
+          <article class="detail-card">
+            <div class="detail-title"><span class="material-symbols-rounded" aria-hidden="true">show_chart</span>Load averages</div>
+            <div class="load-list">
+              <div class="load-item"><div class="load-period">1 minute</div><div class="load-value" id="load-1m">—</div></div>
+              <div class="load-item"><div class="load-period">5 minutes</div><div class="load-value" id="load-5m">—</div></div>
+              <div class="load-item"><div class="load-period">15 minutes</div><div class="load-value" id="load-15m">—</div></div>
+            </div>
+          </article>
+          <article class="detail-card">
+            <div class="detail-title"><span class="material-symbols-rounded" aria-hidden="true">info</span>Host information</div>
+            <div class="info-list">
+              <div class="info-row"><span>Hostname</span><strong id="host-detail">—</strong></div>
+              <div class="info-row"><span>Platform</span><strong id="platform-detail">—</strong></div>
+              <div class="info-row"><span>Architecture</span><strong id="arch-detail">—</strong></div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <div class="note">
+        <span class="material-symbols-rounded" aria-hidden="true">lock</span>
+        <p>This sample is read-only and binds to <code>127.0.0.1</code>. Keep it local or reach it through an SSH tunnel; do not expose it directly to the public internet.</p>
+      </div>
+      <footer class="footer">NORTHSTAR · POWERED BY GEATS · READ-ONLY VPS MONITOR</footer>
+    </main>
+  </div>
+
+  <script>
+    const $ = (selector) => document.querySelector(selector);
+    const refreshButton = $("#refresh");
+    const formatter = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
+
+    function setError(element, error, fallback) {
+      element.textContent = error || fallback;
+      if (error) element.classList.add("error-text");
+      else element.classList.remove("error-text");
+    }
+
+    function bytes(value) {
+      if (!Number.isFinite(value)) return "—";
+      const units = ["B", "KB", "MB", "GB", "TB"];
+      let size = value;
+      let unit = 0;
+      while (size >= 1024 && unit < units.length - 1) {
+        size /= 1024;
+        unit++;
+      }
+      return `${formatter.format(size)} ${units[unit]}`;
+    }
+
+    function setProgress(element, value) {
+      element.style.width = `${Math.max(0, Math.min(100, value || 0))}%`;
+    }
+
+    function memoryStats(metric) {
+      if (metric.error || !metric.value) return { error: metric.error || "memory stats unavailable" };
+      const values = Object.fromEntries(
+        metric.value.split(/\r?\n/).map((line) => {
+          const match = /^([A-Za-z_()]+):\s+(\d+)/.exec(line);
+          return match ? [match[1], Number(match[2]) * 1024] : null;
+        }).filter(Boolean)
+      );
+      if (!values.MemTotal || !values.MemAvailable) return { error: "MemAvailable is not reported by this kernel" };
+      return {
+        total: values.MemTotal,
+        used: values.MemTotal - values.MemAvailable,
+        percent: ((values.MemTotal - values.MemAvailable) / values.MemTotal) * 100
+      };
+    }
+
+    function diskStats(metric) {
+      if (metric.error || !metric.value) return { error: metric.error || "disk stats unavailable" };
+      const row = metric.value.trim().split(/\r?\n/)[1];
+      const [total, used, available] = row ? row.trim().split(/\s+/).map(Number) : [];
+      if (!Number.isFinite(total) || !Number.isFinite(used) || !Number.isFinite(available) || total <= 0) {
+        return { error: "could not parse df output" };
+      }
+      return { total, used, available, percent: (used / total) * 100 };
+    }
+
+    function uptimeLabel(metric) {
+      if (metric.error || !metric.value) return { error: metric.error || "uptime unavailable" };
+      const seconds = Number(metric.value.trim().split(/\s+/)[0]);
+      if (!Number.isFinite(seconds)) return { error: "could not parse uptime" };
+      const days = Math.floor(seconds / 86400);
+      const hours = Math.floor((seconds % 86400) / 3600);
+      const minutes = Math.floor((seconds % 3600) / 60);
+      return { value: `${days}d ${hours}h ${minutes}m` };
+    }
+
+    function updateStatus(data) {
+      const hostname = data.host.value?.trim();
+      setError($("#hostname"), data.host.error, hostname || "Unknown host");
+      $("#host-detail").textContent = hostname || "—";
+      $("#platform").textContent = `${data.platform} · ${data.architecture}`;
+      $("#platform-detail").textContent = data.platform;
+      $("#arch-detail").textContent = data.architecture;
+
+      if (data.load.error || !data.load.value) {
+        setError($("#load-one"), data.load.error, "load average unavailable");
+        $("#load-detail").textContent = "could not read /proc/loadavg";
+        $("#load-1m").textContent = "—";
+        $("#load-5m").textContent = "—";
+        $("#load-15m").textContent = "—";
+      } else {
+        const [one, five, fifteen] = data.load.value.trim().split(/\s+/);
+        $("#load-one").textContent = one || "—";
+        $("#load-detail").textContent = "1 / 5 / 15 minute averages";
+        $("#load-1m").textContent = one || "—";
+        $("#load-5m").textContent = five || "—";
+        $("#load-15m").textContent = fifteen || "—";
+        $("#load-one").classList.remove("error-text");
+      }
+
+      const memory = memoryStats(data.memory);
+      if (memory.error) {
+        setError($("#memory-value"), memory.error, "memory stats unavailable");
+        $("#memory-detail").textContent = "could not calculate memory usage";
+        setProgress($("#memory-progress"), 0);
+      } else {
+        $("#memory-value").textContent = `${formatter.format(memory.percent)}%`;
+        $("#memory-detail").textContent = `${bytes(memory.used)} of ${bytes(memory.total)}`;
+        $("#memory-value").classList.remove("error-text");
+        setProgress($("#memory-progress"), memory.percent);
+      }
+
+      const disk = diskStats(data.disk);
+      if (disk.error) {
+        setError($("#disk-value"), disk.error, "disk stats unavailable");
+        $("#disk-detail").textContent = "could not calculate root storage";
+        setProgress($("#disk-progress"), 0);
+      } else {
+        $("#disk-value").textContent = `${formatter.format(disk.percent)}%`;
+        $("#disk-detail").textContent = `${bytes(disk.used)} of ${bytes(disk.total)} used`;
+        $("#disk-value").classList.remove("error-text");
+        setProgress($("#disk-progress"), disk.percent);
+      }
+
+      const uptime = uptimeLabel(data.uptime);
+      if (uptime.error) setError($("#uptime-value"), uptime.error, "uptime unavailable");
+      else {
+        $("#uptime-value").textContent = uptime.value;
+        $("#uptime-value").classList.remove("error-text");
+      }
+
+      $("#status-label").textContent = "online";
+      $("#status-dot").style.background = "var(--green)";
+      $("#updated-at").textContent = `updated ${new Date().toLocaleTimeString()}`;
+    }
+
+    async function refresh() {
+      refreshButton.disabled = true;
+      try {
+        const response = await fetch("/api/status", { cache: "no-store" });
+        if (!response.ok) throw new Error(`status request failed (${response.status})`);
+        updateStatus(await response.json());
+      } catch (error) {
+        $("#status-label").textContent = "unavailable";
+        $("#status-dot").style.background = "var(--red)";
+        $("#updated-at").textContent = error.message;
+      } finally {
+        refreshButton.disabled = false;
+      }
+    }
+
+    refreshButton.addEventListener("click", refresh);
+    refresh();
+    window.setInterval(refresh, 5000);
+  </script>
+</body>
+</html>
