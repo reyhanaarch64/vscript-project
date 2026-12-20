@@ -89,11 +89,32 @@ assert(std.csv.parseObjects(objectCSV)[0].age == "20");
 	}
 }
 
+func TestCSVTablePreservesHeaderOrderAndCastsOnlyRequestedColumns(t *testing.T) {
+	if err := RunTest(`
+import std from "std:csv";
+let source = "tanggal,id,jumlah\n2024-01-05,001,2\n";
+let table = std.csv.parseTable(source);
+assert(table.headers[0] == "tanggal" && table.headers[1] == "id" && table.headers[2] == "jumlah");
+assert(table.rows[0].id == "001" && table.rows[0].jumlah == "2");
+let typed = std.csv.parseTable(source, { numberColumns: ["jumlah"] });
+assert(typed.rows[0].id == "001" && typed.rows[0].jumlah == 2);
+assert(std.csv.encodeTable(table) == source);
+let casted = std.csv.castTable(table, { numberColumns: ["jumlah"] });
+assert(casted.headers[0] == "tanggal" && casted.rows[0].jumlah == 2);
+`, "csv-table_test.gts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCSVModuleRejectsMalformedAndInconsistentRecords(t *testing.T) {
 	for _, source := range []string{
 		`import std from "std:csv"; std.csv.parse("\"unterminated");`,
 		`import std from "std:csv"; std.csv.parseObjects("a,b\n1\n");`,
 		`import std from "std:csv"; std.csv.parseObjects("a,a\n1,2\n");`,
+		`import std from "std:csv"; std.csv.parseTable("a,a\n1,2\n");`,
+		`import std from "std:csv"; std.csv.parseTable("a,b\n1\n");`,
+		`import std from "std:csv"; std.csv.parseTable("a,b\nx,not-a-number\n", { numberColumns: ["b"] });`,
+		`import std from "std:csv"; std.csv.parseTable("a,b\n1,2\n", { numberColumns: ["missing"] });`,
 	} {
 		if err := Run(source, "csv-invalid.gts"); err == nil {
 			t.Errorf("Run(%q) should fail", source)
@@ -117,10 +138,28 @@ assert(roundTrip.name == "geats" && roundTrip.ready && roundTrip.values[1] == "t
 	}
 }
 
+func TestYAMLTablePreservesHeaderOrderAndScalarTypes(t *testing.T) {
+	if err := RunTest(`
+import std from "std:yaml";
+let source = "- tanggal: \"2024-01-05\"\n  jumlah: 2\n  id: \"001\"\n- tanggal: \"2024-01-06\"\n  jumlah: 5\n  id: \"002\"\n";
+let table = std.yaml.parseTable(source);
+assert(table.headers[0] == "tanggal" && table.headers[1] == "jumlah" && table.headers[2] == "id");
+assert(table.rows[0].jumlah == 2 && table.rows[0].id == "001");
+let encoded = std.yaml.encodeTable(table);
+let roundTrip = std.yaml.parseTable(encoded);
+assert(roundTrip.headers[0] == "tanggal" && roundTrip.headers[1] == "jumlah" && roundTrip.headers[2] == "id");
+assert(roundTrip.rows[1].jumlah == 5 && roundTrip.rows[1].id == "002");
+`, "yaml-table_test.gts"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestYAMLModuleRejectsDuplicateKeysMultipleDocumentsAndCycles(t *testing.T) {
 	for _, source := range []string{
 		`import std from "std:yaml"; std.yaml.parse("x: 1\nx: 2\n");`,
 		`import std from "std:yaml"; std.yaml.parse("x: 1\n---\ny: 2\n");`,
+		`import std from "std:yaml"; std.yaml.parseTable("- a: 1\n- b: 2\n");`,
+		`import std from "std:yaml"; std.yaml.parseTable("- a: 1\n- a: 2\n  b: 3\n");`,
 	} {
 		if err := Run(source, "yaml-invalid.gts"); err == nil {
 			t.Errorf("Run(%q) should fail", source)

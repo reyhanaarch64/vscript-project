@@ -1,6 +1,6 @@
 # spesifikasi geats
 
-dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.12.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
+dokumen ini menjelaskan perilaku yang saat ini diimplementasikan di geats 0.13.0. ini adalah spesifikasi kondisi sekarang, bukan daftar janji fitur masa depan. rencana fitur ada di `ROADMAP.md`.
 
 ## 1. program dan CLI
 
@@ -157,12 +157,16 @@ seluruh fungsi berikut memerlukan string sebagai input dan mengembalikan error `
 - parser/encoder memakai aturan quoting CSV RFC 4180, dengan batas input/output 10 MiB, 100.000 row, dan 250.000 cell saat parsing.
 - `std.csv.parse(text)` menghasilkan array array string. `parseObjects(text)` memakai row pertama sebagai header, menolak header duplikat dan jumlah kolom row yang tidak sama.
 - `std.csv.encode(rows)` menerima array row berupa array scalar. `encodeObjects(headers, rows)` menerima array header string dan array object; semua header wajib tersedia di setiap row. nilai scalar diformat menjadi teks.
+- `std.csv.parseTable(text, options?)` menghasilkan `{headers, rows}` dengan header sesuai urutan CSV dan value string secara default. `numberColumns` opsional mengonversi kolom yang disebutkan menjadi number finite (`float64`); data lain, termasuk ID seperti `"001"`, tetap string.
+- `std.csv.castTable(table, {numberColumns})` menerapkan konversi yang sama ke table dari format lain; kolom yang diminta wajib ada. `std.csv.encodeTable(table)` memakai urutan `headers` dan menolak row yang kolomnya tidak konsisten.
 
 ### `std:yaml`
 
 - `std.yaml.parse(text)` membaca satu dokumen YAML hingga 10 MiB; `encode(value)` menghasilkan YAML maksimal 10 MiB.
 - nilai yang didukung adalah object dengan key string, array, string, number finite, boolean, dan `null`. angka menjadi `float64`; timestamp dan scalar tag khusus lain ditolak. duplicate key, key non-string, banyak dokumen, siklus alias, lebih dari 100.000 node, dan nesting di atas 100 level ditolak.
 - `std.yaml.encode(value)` juga menolak object/array cyclic, lebih dari 100.000 node, dan nesting di atas 100 level.
+- `std.yaml.parseTable(text)` menerima satu mapping atau sequence of mappings dan menghasilkan `{headers, rows}`. Header mengikuti urutan mapping pertama; row berikutnya wajib memiliki kolom yang sama. Tipe scalar YAML dipertahankan.
+- `std.yaml.encodeTable(table)` menulis row sebagai sequence of mappings sesuai urutan `headers`, tanpa mengubah perilaku `encode(value)` yang lama.
 
 ### `std:xml`
 

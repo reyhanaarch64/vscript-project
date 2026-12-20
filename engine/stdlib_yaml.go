@@ -19,8 +19,10 @@ const (
 
 func yamlModule() map[string]interface{} {
 	return map[string]interface{}{
-		"parse":  yamlParse,
-		"encode": yamlEncode,
+		"parse":       yamlParse,
+		"parseTable":  yamlParseTable,
+		"encode":      yamlEncode,
+		"encodeTable": yamlEncodeTable,
 	}
 }
 
@@ -60,6 +62,109 @@ func yamlParse(args []interface{}) (interface{}, error) {
 		return nil, fmt.Errorf("std.yaml.parse() %w", err)
 	}
 	return value, nil
+}
+
+func yamlParseTable(args []interface{}) (interface{}, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("std.yaml.parseTable(text) requires exactly 1 argument")
+	}
+	text, ok := args[0].(string)
+	if !ok {
+		return nil, fmt.Errorf("std.yaml.parseTable() argument must be a string")
+	}
+	if len(text) > maxYAMLBytes {
+		return nil, fmt.Errorf("std.yaml.parseTable() input exceeds the %d-byte limit", maxYAMLBytes)
+	}
+	decoder := yaml.NewDecoder(strings.NewReader(text))
+	var document yaml.Node
+	if err := decoder.Decode(&document); err != nil {
+		if err == io.EOF {
+			return nil, fmt.Errorf("std.yaml.parseTable() input is empty")
+		}
+		return nil, fmt.Errorf("std.yaml.parseTable() invalid YAML: %w", err)
+	}
+	if document.Kind == 0 || len(document.Content) != 1 {
+		return nil, fmt.Errorf("std.yaml.parseTable() expected one table document")
+	}
+	var extra yaml.Node
+	if err := decoder.Decode(&extra); err != io.EOF {
+		if err == nil {
+			return nil, fmt.Errorf("std.yaml.parseTable() multiple YAML documents are not supported")
+		}
+		return nil, fmt.Errorf("std.yaml.parseTable() invalid YAML: %w", err)
+	}
+	root := document.Content[0]
+	seen := make(map[*yaml.Node]bool)
+	nodes := 0
+	nodes++
+	if nodes > maxYAMLNodes {
+		return nil, fmt.Errorf("std.yaml.parseTable() YAML input exceeds the %d-node limit", maxYAMLNodes)
+	}
+	mappingNodes := []*yaml.Node{}
+	valueDepth := 2
+	switch root.Kind {
+	case yaml.MappingNode:
+		mappingNodes = append(mappingNodes, root)
+	case yaml.SequenceNode:
+		valueDepth = 3
+		for _, row := range root.Content {
+			if row.Kind != yaml.MappingNode {
+				return nil, fmt.Errorf("std.yaml.parseTable() each row must be a mapping")
+			}
+			mappingNodes = append(mappingNodes, row)
+		}
+	default:
+		return nil, fmt.Errorf("std.yaml.parseTable() expected a mapping or a sequence of mappings")
+	}
+	headers := []string(nil)
+	rows := make([]interface{}, 0, len(mappingNodes))
+	for rowIndex, mapping := range mappingNodes {
+		if len(mapping.Content)%2 != 0 {
+			return nil, fmt.Errorf("std.yaml.parseTable() row %d has an invalid mapping", rowIndex+1)
+		}
+		nodes++
+		if nodes > maxYAMLNodes {
+			return nil, fmt.Errorf("std.yaml.parseTable() YAML input exceeds the %d-node limit", maxYAMLNodes)
+		}
+		rowHeaders := make([]string, 0, len(mapping.Content)/2)
+		row := make(map[string]interface{}, len(mapping.Content)/2)
+		for index := 0; index < len(mapping.Content); index += 2 {
+			keyNode, valueNode := mapping.Content[index], mapping.Content[index+1]
+			nodes++
+			if nodes > maxYAMLNodes {
+				return nil, fmt.Errorf("std.yaml.parseTable() YAML input exceeds the %d-node limit", maxYAMLNodes)
+			}
+			if keyNode.Kind != yaml.ScalarNode || keyNode.Tag != "!!str" {
+				return nil, fmt.Errorf("std.yaml.parseTable() table headers must be strings")
+			}
+			if _, exists := row[keyNode.Value]; exists {
+				return nil, fmt.Errorf("std.yaml.parseTable() duplicate header %q", keyNode.Value)
+			}
+			value, err := decodeYAMLNode(valueNode, seen, valueDepth, &nodes)
+			if err != nil {
+				return nil, fmt.Errorf("std.yaml.parseTable() row %d: %w", rowIndex+1, err)
+			}
+			rowHeaders = append(rowHeaders, keyNode.Value)
+			row[keyNode.Value] = value
+		}
+		if rowIndex == 0 {
+			headers = rowHeaders
+		} else {
+			if len(rowHeaders) != len(headers) {
+				return nil, fmt.Errorf("std.yaml.parseTable() row %d has %d fields; expected %d", rowIndex+1, len(rowHeaders), len(headers))
+			}
+			for _, header := range headers {
+				if _, exists := row[header]; !exists {
+					return nil, fmt.Errorf("std.yaml.parseTable() row %d is missing header %q", rowIndex+1, header)
+				}
+			}
+		}
+		rows = append(rows, row)
+	}
+	return map[string]interface{}{
+		"headers": stringArray(headers),
+		"rows":    newGeatsArray(rows),
+	}, nil
 }
 
 func decodeYAMLNode(node *yaml.Node, visiting map[*yaml.Node]bool, depth int, nodes *int) (interface{}, error) {
@@ -184,6 +289,56 @@ func yamlEncode(args []interface{}) (interface{}, error) {
 	}
 	if err := encoder.Close(); err != nil {
 		return nil, fmt.Errorf("std.yaml.encode() failed: %w", err)
+	}
+	return output.String(), nil
+}
+
+func yamlEncodeTable(args []interface{}) (interface{}, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("std.yaml.encodeTable(table) requires exactly 1 argument")
+	}
+	headers, rows, err := dataTableParts(args[0], "std.yaml", "encodeTable")
+	if err != nil {
+		return nil, err
+	}
+	nodes := 0
+	sequence := &yaml.Node{Kind: yaml.SequenceNode, Tag: "!!seq"}
+	for rowIndex, row := range rows {
+		normalized, err := normalizeYAMLValue(row, make(map[uintptr]bool), 0, &nodes)
+		if err != nil {
+			return nil, fmt.Errorf("std.yaml.encodeTable() row %d: %w", rowIndex+1, err)
+		}
+		var rowNode yaml.Node
+		if err := rowNode.Encode(normalized); err != nil {
+			return nil, fmt.Errorf("std.yaml.encodeTable() row %d: %w", rowIndex+1, err)
+		}
+		if rowNode.Kind != yaml.MappingNode || len(rowNode.Content) != len(headers)*2 {
+			return nil, fmt.Errorf("std.yaml.encodeTable() row %d must be a mapping", rowIndex+1)
+		}
+		ordered := make([]*yaml.Node, 0, len(rowNode.Content))
+		for _, header := range headers {
+			found := false
+			for index := 0; index < len(rowNode.Content); index += 2 {
+				if rowNode.Content[index].Value == header {
+					ordered = append(ordered, rowNode.Content[index], rowNode.Content[index+1])
+					found = true
+					break
+				}
+			}
+			if !found {
+				return nil, fmt.Errorf("std.yaml.encodeTable() row %d is missing header %q", rowIndex+1, header)
+			}
+		}
+		rowNode.Content = ordered
+		sequence.Content = append(sequence.Content, &rowNode)
+	}
+	output := boundedBuffer{limit: maxYAMLBytes, label: "YAML output"}
+	encoder := yaml.NewEncoder(&output)
+	if err := encoder.Encode(sequence); err != nil {
+		return nil, fmt.Errorf("std.yaml.encodeTable() failed: %w", err)
+	}
+	if err := encoder.Close(); err != nil {
+		return nil, fmt.Errorf("std.yaml.encodeTable() failed: %w", err)
 	}
 	return output.String(), nil
 }

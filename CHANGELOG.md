@@ -1,5 +1,9 @@
 # changelog
 
+## 0.13.0
+
+- menambahkan API table CSV/YAML yang mempertahankan urutan header dan mendukung konversi kolom angka secara eksplisit; API lama tetap kompatibel
+
 ## 0.12.0
 
 - menambahkan `geats start` untuk menjalankan entry project yang didefinisikan di `geats.yaml`

@@ -4,6 +4,8 @@ import (
 	"encoding/csv"
 	"fmt"
 	"io"
+	"math"
+	"strconv"
 	"strings"
 )
 
@@ -17,8 +19,11 @@ func csvModule() map[string]interface{} {
 	return map[string]interface{}{
 		"parse":         csvParse,
 		"parseObjects":  csvParseObjects,
+		"parseTable":    csvParseTable,
+		"castTable":     csvCastTable,
 		"encode":        csvEncode,
 		"encodeObjects": csvEncodeObjects,
+		"encodeTable":   csvEncodeTable,
 	}
 }
 
@@ -80,6 +85,226 @@ func csvParseObjects(args []interface{}) (interface{}, error) {
 		result = append(result, object)
 	}
 	return newGeatsArray(result), nil
+}
+
+func csvParseTable(args []interface{}) (interface{}, error) {
+	if len(args) < 1 || len(args) > 2 {
+		return nil, fmt.Errorf("std.csv.parseTable(text, options?) requires 1 or 2 arguments")
+	}
+	text, err := csvStringArgument("parseTable", 1, args[0])
+	if err != nil {
+		return nil, err
+	}
+	records, err := parseCSV(text)
+	if err != nil {
+		return nil, err
+	}
+	values := []interface{}(*records)
+	if len(values) == 0 {
+		table := map[string]interface{}{
+			"headers": newGeatsArray(nil),
+			"rows":    newGeatsArray(nil),
+		}
+		if len(args) == 2 {
+			return csvCastTable([]interface{}{table, args[1]})
+		}
+		return table, nil
+	}
+	headers, err := csvRowStrings(values[0], "parseTable header")
+	if err != nil {
+		return nil, err
+	}
+	if err := csvValidateHeaders(headers, "std.csv.parseTable"); err != nil {
+		return nil, err
+	}
+	rows := make([]interface{}, 0, len(values)-1)
+	for rowIndex, row := range values[1:] {
+		fields, err := csvRowStrings(row, fmt.Sprintf("parseTable row %d", rowIndex+2))
+		if err != nil {
+			return nil, err
+		}
+		if len(fields) != len(headers) {
+			return nil, fmt.Errorf("std.csv.parseTable() row %d has %d fields; expected %d", rowIndex+2, len(fields), len(headers))
+		}
+		object := make(map[string]interface{}, len(headers))
+		for index, header := range headers {
+			object[header] = fields[index]
+		}
+		rows = append(rows, object)
+	}
+	table := map[string]interface{}{
+		"headers": stringArray(headers),
+		"rows":    newGeatsArray(rows),
+	}
+	if len(args) == 2 {
+		return csvCastTable([]interface{}{table, args[1]})
+	}
+	return table, nil
+}
+
+func csvCastTable(args []interface{}) (interface{}, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("std.csv.castTable(table, options) requires exactly 2 arguments")
+	}
+	headers, rows, err := dataTableParts(args[0], "std.csv", "castTable")
+	if err != nil {
+		return nil, err
+	}
+	options, ok := args[1].(map[string]interface{})
+	if !ok {
+		return nil, fmt.Errorf("std.csv.castTable() options must be an object")
+	}
+	for key := range options {
+		if key != "numberColumns" {
+			return nil, fmt.Errorf("std.csv.castTable() unknown option %q", key)
+		}
+	}
+	numberColumnsValue, exists := options["numberColumns"]
+	if !exists {
+		return nil, fmt.Errorf("std.csv.castTable() options require numberColumns")
+	}
+	numberColumnValues, ok := arrayValues(numberColumnsValue)
+	if !ok {
+		return nil, fmt.Errorf("std.csv.castTable() numberColumns must be an array")
+	}
+	numberColumns := make(map[string]struct{}, len(numberColumnValues))
+	for _, value := range numberColumnValues {
+		column, ok := value.(string)
+		if !ok {
+			return nil, fmt.Errorf("std.csv.castTable() numberColumns entries must be strings")
+		}
+		if _, exists := numberColumns[column]; exists {
+			return nil, fmt.Errorf("std.csv.castTable() duplicate number column %q", column)
+		}
+		numberColumns[column] = struct{}{}
+	}
+	headerSet := make(map[string]struct{}, len(headers))
+	for _, header := range headers {
+		headerSet[header] = struct{}{}
+	}
+	for column := range numberColumns {
+		if _, exists := headerSet[column]; !exists {
+			return nil, fmt.Errorf("std.csv.castTable() number column %q is not a table header", column)
+		}
+	}
+	castRows := make([]interface{}, len(rows))
+	for rowIndex, row := range rows {
+		source := row.(map[string]interface{})
+		casted := make(map[string]interface{}, len(headers))
+		for _, header := range headers {
+			value := source[header]
+			if _, shouldCast := numberColumns[header]; shouldCast {
+				switch number := value.(type) {
+				case string:
+					parsed, err := strconv.ParseFloat(number, 64)
+					if err != nil || math.IsInf(parsed, 0) || math.IsNaN(parsed) {
+						return nil, fmt.Errorf("std.csv.castTable() row %d column %q must be a finite number", rowIndex+1, header)
+					}
+					value = parsed
+				case float64:
+					if math.IsInf(number, 0) || math.IsNaN(number) {
+						return nil, fmt.Errorf("std.csv.castTable() row %d column %q must be a finite number", rowIndex+1, header)
+					}
+				case float32:
+					if math.IsInf(float64(number), 0) || math.IsNaN(float64(number)) {
+						return nil, fmt.Errorf("std.csv.castTable() row %d column %q must be a finite number", rowIndex+1, header)
+					}
+				case int, int64:
+				default:
+					return nil, fmt.Errorf("std.csv.castTable() row %d column %q must be a number or numeric string", rowIndex+1, header)
+				}
+			}
+			casted[header] = value
+		}
+		castRows[rowIndex] = casted
+	}
+	return map[string]interface{}{
+		"headers": stringArray(headers),
+		"rows":    newGeatsArray(castRows),
+	}, nil
+}
+
+func csvEncodeTable(args []interface{}) (interface{}, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("std.csv.encodeTable(table) requires exactly 1 argument")
+	}
+	headers, rows, err := dataTableParts(args[0], "std.csv", "encodeTable")
+	if err != nil {
+		return nil, err
+	}
+	return csvEncodeObjects([]interface{}{stringArray(headers), newGeatsArray(rows)})
+}
+
+func dataTableParts(value interface{}, namespace, function string) ([]string, []interface{}, error) {
+	prefix := namespace + "." + function + "()"
+	table, ok := value.(map[string]interface{})
+	if !ok {
+		return nil, nil, fmt.Errorf("%s table must be an object", prefix)
+	}
+	headerValues, exists := table["headers"]
+	if !exists {
+		return nil, nil, fmt.Errorf("%s table is missing headers", prefix)
+	}
+	headerArray, ok := arrayValues(headerValues)
+	if !ok {
+		return nil, nil, fmt.Errorf("%s table headers must be an array", prefix)
+	}
+	headers := make([]string, len(headerArray))
+	for index, value := range headerArray {
+		header, ok := value.(string)
+		if !ok {
+			return nil, nil, fmt.Errorf("%s header %d must be a string", prefix, index+1)
+		}
+		headers[index] = header
+	}
+	if err := csvValidateHeaders(headers, prefix); err != nil {
+		return nil, nil, err
+	}
+	rowValues, exists := table["rows"]
+	if !exists {
+		return nil, nil, fmt.Errorf("%s table is missing rows", prefix)
+	}
+	rows, ok := arrayValues(rowValues)
+	if !ok {
+		return nil, nil, fmt.Errorf("%s table rows must be an array", prefix)
+	}
+	if len(rows)+1 > maxCSVRows || len(headers) > maxCSVCells || len(headers) > maxCSVCells/(len(rows)+1) {
+		return nil, nil, fmt.Errorf("%s table exceeds the %d-row or %d-cell limit", prefix, maxCSVRows, maxCSVCells)
+	}
+	for rowIndex, row := range rows {
+		object, ok := row.(map[string]interface{})
+		if !ok {
+			return nil, nil, fmt.Errorf("%s row %d must be an object", prefix, rowIndex+1)
+		}
+		if len(object) != len(headers) {
+			return nil, nil, fmt.Errorf("%s row %d has %d fields; expected %d", prefix, rowIndex+1, len(object), len(headers))
+		}
+		for _, header := range headers {
+			if _, exists := object[header]; !exists {
+				return nil, nil, fmt.Errorf("%s row %d is missing header %q", prefix, rowIndex+1, header)
+			}
+		}
+	}
+	return headers, rows, nil
+}
+
+func csvValidateHeaders(headers []string, function string) error {
+	seen := make(map[string]struct{}, len(headers))
+	for _, header := range headers {
+		if _, exists := seen[header]; exists {
+			return fmt.Errorf("%s() duplicate header %q", function, header)
+		}
+		seen[header] = struct{}{}
+	}
+	return nil
+}
+
+func stringArray(values []string) *geatsArray {
+	items := make([]interface{}, len(values))
+	for index, value := range values {
+		items[index] = value
+	}
+	return newGeatsArray(items)
 }
 
 func parseCSV(text string) (*geatsArray, error) {
